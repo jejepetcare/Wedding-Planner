@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme {
+  --color-rose-50: #F4F6F1;
+  --color-rose-100: #E7ECDE;
+  --color-rose-200: #D1DCBF;
+  --color-rose-300: #B2C499;
+  --color-rose-400: #93AB73;
+  --color-rose-500: #7D8F69; /* Primary accent: Sage Green */
+  --color-rose-600: #627250;
+  --color-rose-700: #4C593F;
+  --color-rose-800: #3F4935;
+  --color-rose-900: #353D2D;
+
+  --color-slate-50: #F8F7F3; /* Base background: Warm Cream */
+  --color-slate-100: #EAE8DF;
+  --color-slate-200: #DCD9CC;
+}
+
+body {
+  background-color: #F8F7F3;
+  color: #2D3436;
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}

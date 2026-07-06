@@ -1,0 +1,6 @@
+{
+  "name": "Perencana Pernikahan",
+  "description": "Aplikasi manajemen anggaran, daftar tamu, vendor, dokumen KUA, pengingat cicilan, sinkronisasi Google Calendar, kolaborasi real-time, dan enkripsi dokumen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

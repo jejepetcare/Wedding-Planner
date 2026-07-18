@@ -11,7 +11,8 @@ import {
   Eye,
   CheckCircle,
   Clock,
-  AlertCircle
+  AlertCircle,
+  Download
 } from "lucide-react";
 import { 
   ResponsiveContainer, 
@@ -26,12 +27,16 @@ import {
   Legend 
 } from "recharts";
 import { BudgetItem, Payment } from "../types";
+import { jsPDF } from "jspdf";
 
 interface BudgetDashboardProps {
   budgetItems: BudgetItem[];
   totalBudget: number;
   onUpdateBudgetItems: (items: BudgetItem[]) => void;
   onUpdateTotalBudget: (total: number) => void;
+  weddingDate?: string;
+  weddingDetails?: any;
+  permission?: "none" | "view" | "edit";
 }
 
 const CATEGORIES = [
@@ -60,8 +65,12 @@ export default function BudgetDashboard({
   budgetItems,
   totalBudget,
   onUpdateBudgetItems,
-  onUpdateTotalBudget
+  onUpdateTotalBudget,
+  weddingDate,
+  weddingDetails,
+  permission = "edit"
 }: BudgetDashboardProps) {
+  const isReadOnly = permission === "view";
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [newItemName, setNewItemName] = useState("");
   const [newItemCategory, setNewItemCategory] = useState(CATEGORIES[0]);
@@ -78,6 +87,35 @@ export default function BudgetDashboard({
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().substring(0, 10));
   const [receiptSimulated, setReceiptSimulated] = useState<string | null>(null);
 
+  // Live Countdown state and tick
+  const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0, isPast: false });
+
+  React.useEffect(() => {
+    const targetStr = weddingDate ? `${weddingDate}T00:00:00` : "2027-07-05T00:00:00";
+    const target = new Date(targetStr);
+    
+    const updateCountdown = () => {
+      const now = new Date();
+      const diff = target.getTime() - now.getTime();
+      
+      if (diff <= 0) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isPast: true });
+        return;
+      }
+      
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+      const minutes = Math.floor((diff / 1000 / 60) % 60);
+      const seconds = Math.floor((diff / 1000) % 60);
+      
+      setTimeLeft({ days, hours, minutes, seconds, isPast: false });
+    };
+    
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 1000);
+    return () => clearInterval(interval);
+  }, [weddingDate]);
+
   // Statistics
   const totalAllocated = budgetItems.reduce((acc, item) => acc + item.allocated, 0);
   const totalSpent = budgetItems.reduce((acc, item) => {
@@ -85,6 +123,110 @@ export default function BudgetDashboard({
     return acc + itemPayments;
   }, 0);
   const remainingBudget = totalBudget - totalSpent;
+
+  // PDF Export logic
+  const handleDownloadPDF = () => {
+    try {
+      const doc = new jsPDF();
+      
+      // Title and header
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(20);
+      doc.setTextColor(244, 63, 94); // rose-500
+      doc.text("LAPORAN ANGGARAN PERNIKAHAN", 20, 20);
+      
+      // Divider line
+      doc.setDrawColor(244, 63, 94);
+      doc.setLineWidth(1);
+      doc.line(20, 24, 190, 24);
+      
+      // Wedding Details Box
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Rencana Pernikahan: ${weddingDetails?.ownerName || "Andi"} & ${weddingDetails?.partnerName || "Tias"}`, 20, 31);
+      
+      const formatStringDate = weddingDetails?.weddingDate 
+        ? new Date(weddingDetails.weddingDate).toLocaleDateString("id-ID", { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+        : "Senin, 5 Juli 2027";
+      doc.text(`Tanggal Pernikahan: ${formatStringDate}`, 20, 37);
+      doc.text(`Dokumen Dibuat: ${new Date().toLocaleDateString("id-ID")}`, 20, 43);
+      
+      // Summary Cards
+      doc.setFillColor(248, 250, 252);
+      doc.rect(20, 49, 170, 28, "F");
+      doc.setDrawColor(226, 232, 240);
+      doc.rect(20, 49, 170, 28, "S");
+      
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(51, 65, 85);
+      doc.text("RINGKASAN KEUANGAN:", 25, 55);
+      
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Total Limit Anggaran:  ${formatRupiah(totalBudget)}`, 25, 61);
+      doc.text(`Terencana (Alokasi):   ${formatRupiah(totalAllocated)}`, 25, 66);
+      doc.text(`Realisasi Terbayar:    ${formatRupiah(totalSpent)}`, 25, 71);
+      
+      doc.setFont("helvetica", "bold");
+      doc.text(`Sisa Anggaran:         ${formatRupiah(remainingBudget)}`, 110, 61);
+      doc.text(`Progress Pelunasan:    ${totalAllocated > 0 ? Math.round((totalSpent / totalAllocated) * 100) : 0}%`, 110, 66);
+      
+      // Table Header
+      let y = 85;
+      doc.setFillColor(244, 63, 94); // Rose-500
+      doc.rect(20, y, 170, 8, "F");
+      
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(255, 255, 255);
+      doc.text("NAMA ITEM", 23, y + 5.5);
+      doc.text("KATEGORI", 75, y + 5.5);
+      doc.text("ALOKASI (Rp)", 125, y + 5.5, { align: "right" });
+      doc.text("TERBAYAR (Rp)", 158, y + 5.5, { align: "right" });
+      doc.text("STATUS", 185, y + 5.5, { align: "right" });
+      
+      // Table rows
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(51, 65, 85);
+      
+      budgetItems.forEach((item, index) => {
+        y += 8;
+        
+        // Alternating row background
+        if (index % 2 === 1) {
+          doc.setFillColor(250, 250, 250);
+          doc.rect(20, y, 170, 8, "F");
+        }
+        
+        const paidItem = item.payments?.reduce((acc, p) => acc + p.amount, 0) || 0;
+        doc.text(item.itemName.substring(0, 28), 23, y + 5.5);
+        doc.text(item.category, 75, y + 5.5);
+        doc.text(formatRupiah(item.allocated).replace("Rp", "").trim(), 125, y + 5.5, { align: "right" });
+        doc.text(formatRupiah(paidItem).replace("Rp", "").trim(), 158, y + 5.5, { align: "right" });
+        doc.text(item.status, 185, y + 5.5, { align: "right" });
+        
+        // Draw bottom cell lines
+        doc.setDrawColor(241, 245, 249);
+        doc.setLineWidth(0.5);
+        doc.line(20, y + 8, 190, y + 8);
+      });
+      
+      // Footer text
+      y += 18;
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(8);
+      doc.setTextColor(148, 163, 184);
+      doc.text("Laporan ini diunduh secara instan dari aplikasi Wedding Planner Cloud Anda.", 20, Math.min(280, y));
+      
+      doc.save(`Laporan_Anggaran_${weddingDetails?.id || "Pernikahan"}.pdf`);
+    } catch (error) {
+      console.error("Gagal membuat PDF:", error);
+      alert("Terjadi kesalahan saat mengekspor PDF.");
+    }
+  };
 
   // Pie chart data
   const categoryData = CATEGORIES.map(cat => {
@@ -228,6 +370,80 @@ export default function BudgetDashboard({
 
   return (
     <div id="budget-dashboard-section" className="space-y-6">
+      {isReadOnly && (
+        <div className="bg-blue-50 border border-blue-100 p-3.5 rounded-xl flex items-center justify-between text-blue-800 text-xs font-semibold animate-fadeIn">
+          <div className="flex items-center gap-2">
+            <Eye className="w-4 h-4 text-blue-500" />
+            <span>Mode Lihat Saja (Read-Only) — Hak akses Anda dibatasi untuk melihat rincian anggaran saja.</span>
+          </div>
+          <span className="bg-blue-500 text-white font-mono text-[9px] px-2.5 py-0.5 rounded-full font-bold">AKSES TERBATAS</span>
+        </div>
+      )}
+      {/* Wedding H-Day Countdown Block */}
+      <div className="bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
+        {/* Decorative elements */}
+        <div className="absolute right-0 bottom-0 translate-x-10 translate-y-10 opacity-10 pointer-events-none">
+          <svg className="w-64 h-64 text-white" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </div>
+        
+        <div className="flex flex-col md:flex-row items-center justify-between gap-6 relative z-10">
+          <div className="space-y-1 text-center md:text-left">
+            <span className="bg-white/20 text-white text-[10px] uppercase font-bold tracking-widest px-3 py-1 rounded-full backdrop-blur-xs">
+              Menuju Hari H Pernikahan 💍
+            </span>
+            <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight mt-2">
+              {weddingDetails?.ownerName || "Andi"} & {weddingDetails?.partnerName || "Tias"}
+            </h2>
+            <p className="text-xs text-rose-50/90 font-mono">
+              📍 {weddingDetails?.weddingDate ? new Date(weddingDetails.weddingDate).toLocaleDateString("id-ID", { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : "Senin, 5 Juli 2027"}
+            </p>
+          </div>
+
+          {/* Countdown Clock Display */}
+          <div className="flex gap-2 sm:gap-4 items-center">
+            {timeLeft.isPast ? (
+              <div className="text-lg font-bold bg-white/15 px-6 py-3 rounded-xl backdrop-blur-xs">
+                Acara Telah Berlangsung! 🎉 Selamat Berbahagia! ❤️
+              </div>
+            ) : (
+              <>
+                {/* Days */}
+                <div className="bg-white/15 backdrop-blur-xs border border-white/20 px-3 py-2 sm:px-4 sm:py-3 rounded-2xl text-center w-16 sm:w-20 shadow-lg">
+                  <span className="block text-xl sm:text-3xl font-black font-mono tracking-tight">{timeLeft.days}</span>
+                  <span className="block text-[9px] uppercase font-bold tracking-wider opacity-80 mt-0.5">Hari</span>
+                </div>
+                <span className="text-lg sm:text-2xl font-bold opacity-80 font-mono">:</span>
+                {/* Hours */}
+                <div className="bg-white/15 backdrop-blur-xs border border-white/20 px-3 py-2 sm:px-4 sm:py-3 rounded-2xl text-center w-16 sm:w-20 shadow-lg">
+                  <span className="block text-xl sm:text-3xl font-black font-mono tracking-tight">
+                    {String(timeLeft.hours).padStart(2, "0")}
+                  </span>
+                  <span className="block text-[9px] uppercase font-bold tracking-wider opacity-80 mt-0.5">Jam</span>
+                </div>
+                <span className="text-lg sm:text-2xl font-bold opacity-80 font-mono">:</span>
+                {/* Minutes */}
+                <div className="bg-white/15 backdrop-blur-xs border border-white/20 px-3 py-2 sm:px-4 sm:py-3 rounded-2xl text-center w-16 sm:w-20 shadow-lg">
+                  <span className="block text-xl sm:text-3xl font-black font-mono tracking-tight">
+                    {String(timeLeft.minutes).padStart(2, "0")}
+                  </span>
+                  <span className="block text-[9px] uppercase font-bold tracking-wider opacity-80 mt-0.5">Menit</span>
+                </div>
+                <span className="text-lg sm:text-2xl font-bold opacity-80 font-mono">:</span>
+                {/* Seconds */}
+                <div className="bg-white/10 backdrop-blur-xs border border-white/10 px-3 py-2 sm:px-4 sm:py-3 rounded-2xl text-center w-16 sm:w-20 shadow-md">
+                  <span className="block text-xl sm:text-3xl font-black font-mono tracking-tight text-amber-200">
+                    {String(timeLeft.seconds).padStart(2, "0")}
+                  </span>
+                  <span className="block text-[9px] uppercase font-bold tracking-wider opacity-80 mt-0.5">Detik</span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Upper stats summary */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {/* Total Wedding Budget */}
@@ -372,13 +588,24 @@ export default function BudgetDashboard({
             <h3 className="text-lg font-semibold text-gray-800">Rencana Pengeluaran & Pembayaran</h3>
             <p className="text-sm text-gray-500">Kelola rincian item, catat cicilan, dan kumpulkan kuitansi pembayaran.</p>
           </div>
-          <button
-            onClick={() => setIsAddingItem(true)}
-            className="bg-rose-500 text-white flex items-center gap-1.5 px-4 py-2 rounded-lg hover:bg-rose-600 transition shadow-sm text-sm"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Pos Anggaran
-          </button>
+          <div className="flex gap-2 w-full sm:w-auto">
+            <button
+              onClick={handleDownloadPDF}
+              className="bg-white border border-gray-200 text-gray-700 flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg hover:bg-gray-50 transition shadow-xs text-sm font-semibold flex-1 sm:flex-initial"
+            >
+              <Download className="w-4 h-4 text-rose-500" />
+              Unduh Laporan PDF
+            </button>
+            {!isReadOnly && (
+              <button
+                onClick={() => setIsAddingItem(true)}
+                className="bg-rose-500 text-white flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg hover:bg-rose-600 transition shadow-sm text-sm font-semibold flex-1 sm:flex-initial"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Pos Anggaran
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Add item form modal/card */}
@@ -489,20 +716,26 @@ export default function BudgetDashboard({
                           </span>
                         </td>
                         <td className="p-4">
-                          <div className="flex items-center justify-center gap-2">
-                            <button
-                              onClick={() => setSelectedItemForPayment(item)}
-                              className="text-xs bg-emerald-50 text-emerald-600 px-2 py-1 rounded border border-emerald-100 hover:bg-emerald-100 transition"
-                            >
-                              Catat Bayar
-                            </button>
-                            <button
-                              onClick={() => handleDeleteItem(item.id)}
-                              className="text-gray-400 hover:text-rose-500 p-1 rounded"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                          {isReadOnly ? (
+                            <div className="text-center text-[10px] text-gray-400 font-mono italic">
+                              Hanya Lihat
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                onClick={() => setSelectedItemForPayment(item)}
+                                className="text-xs bg-emerald-50 text-emerald-600 px-2 py-1 rounded border border-emerald-100 hover:bg-emerald-100 transition"
+                              >
+                                Catat Bayar
+                              </button>
+                              <button
+                                onClick={() => handleDeleteItem(item.id)}
+                                className="text-gray-400 hover:text-rose-500 p-1 rounded"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
                         </td>
                       </tr>
                       {/* Sub row showing payments if exists */}

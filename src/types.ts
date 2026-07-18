@@ -61,6 +61,8 @@ export interface Vendor {
   meetings?: VendorMeeting[]; // Dynamic scheduled meetings
   calendarEventId?: string;
   updatedAt?: string;
+  mapEmbedUrl?: string;
+  mapLocationName?: string;
 }
 
 export interface VendorMeeting {
@@ -85,6 +87,19 @@ export interface KUADocument {
   updatedAt: string;
 }
 
+export interface CustomRole {
+  id: string;
+  name: string;
+  pin: string;
+  permissions: {
+    dashboard: "none" | "view" | "edit";
+    vendors: "none" | "view" | "edit";
+    guests: "none" | "view" | "edit";
+    kua: "none" | "view" | "edit";
+    collaboration: "none" | "view" | "edit";
+  };
+}
+
 export interface Wedding {
   id: string;
   ownerEmail: string;
@@ -94,6 +109,10 @@ export interface Wedding {
   partnerName: string;
   budgetTotal: number;
   createdAt: string;
+  pin?: string;
+  password?: string;
+  roles?: CustomRole[];
+  rolePins?: string[];
 }
 
 export interface NotificationItem {

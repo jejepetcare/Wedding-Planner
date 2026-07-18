@@ -16,7 +16,12 @@ import {
   Smartphone,
   ChevronDown,
   ChevronUp,
-  Pencil
+  Pencil,
+  AlertCircle,
+  Menu,
+  ChevronLeft,
+  ChevronRight,
+  Eye
 } from "lucide-react";
 import { 
   db, 
@@ -35,7 +40,9 @@ import {
   updateDoc, 
   collection, 
   onSnapshot,
-  getDocs
+  getDocs,
+  query,
+  where
 } from "firebase/firestore";
 import { 
   BudgetItem, 
@@ -43,7 +50,8 @@ import {
   Vendor, 
   KUADocument, 
   Wedding, 
-  NotificationItem 
+  NotificationItem,
+  CustomRole
 } from "./types";
 
 import BudgetDashboard from "./components/BudgetDashboard";
@@ -103,6 +111,51 @@ const PALETTES = [
   }
 ];
 
+const DEMO_OFFLINE_DATA = {
+  weddingDetails: {
+    id: "anditias",
+    ownerName: "Andi",
+    partnerName: "Tias",
+    weddingDate: "2027-07-05",
+    budgetTotal: 150000000,
+    pin: "123456",
+    createdAt: new Date().toISOString()
+  },
+  budgetItems: [
+    { id: "b1", itemName: "Sewa Gedung & Katering", category: "Katering & Gedung", allocated: 75000000, status: "DP", notes: "Uang muka lunas, pelunasan H-30", payments: [{ id: "p1", amount: 35000000, date: "2026-06-10", notes: "Pembayaran DP 1", simulatedReceipt: null }] },
+    { id: "b2", itemName: "Rias & Busana Pengantin", category: "Rias & Busana", allocated: 20000000, status: "DP", notes: "DP 5 juta", payments: [{ id: "p2", amount: 5000000, date: "2026-06-12", notes: "DP Rias", simulatedReceipt: null }] },
+    { id: "b3", itemName: "Dekorasi & Pelaminan", category: "Dekorasi & Dokumentasi", allocated: 25000000, status: "Belum", notes: "Belum dibayar", payments: [] },
+    { id: "b4", itemName: "Foto & Video Pernikahan", category: "Dekorasi & Dokumentasi", allocated: 15000000, status: "Lunas", notes: "Lunas", payments: [{ id: "p4", amount: 15000000, date: "2026-06-15", notes: "Pelunasan Foto", simulatedReceipt: null }] },
+    { id: "b5", itemName: "Undangan Fisik & Digital", category: "Lain-lain", allocated: 5000000, status: "Lunas", notes: "Undangan digital selesai", payments: [{ id: "p5", amount: 5000000, date: "2026-06-16", notes: "Lunas Undangan", simulatedReceipt: null }] }
+  ],
+  guests: [
+    { id: "g1", name: "Budi Santoso", category: "Keluarga", rsvpStatus: "Hadir", tableNumber: "Tabel 1", notes: "Membawa 2 pendamping", guestCount: 2, updatedAt: new Date().toISOString() },
+    { id: "g2", name: "Siti Rahmawati", category: "VVIP", rsvpStatus: "Hadir", tableNumber: "VIP 1", notes: "Alergi seafood", guestCount: 1, updatedAt: new Date().toISOString() },
+    { id: "g3", name: "Joko Widodo (Rekan)", category: "Teman Kantor", rsvpStatus: "Belum Respon", tableNumber: "Tabel 4", notes: "", guestCount: 0, updatedAt: new Date().toISOString() },
+    { id: "g4", name: "Anisa Putri", category: "Teman Sekolah", rsvpStatus: "Tidak Hadir", tableNumber: "", notes: "Sedang di luar kota", guestCount: 0, updatedAt: new Date().toISOString() }
+  ],
+  vendors: [
+    { id: "v1", name: "Pandan Sari Catering", category: "Katering", rating: 4.8, pricing: 65000000, portfolioUrls: [], notes: "Katering tradisional Jawa", isChosen: true, isComparisonSelected: true, installments: [{ id: "i1", amount: 25000000, dueDate: "2026-10-10", status: "Lunas" }, { id: "i2", amount: 40000000, dueDate: "2027-06-05", status: "Belum" }], meetings: [], mapLocationName: "Sasana Kriya TMII Jakarta" },
+    { id: "v2", name: "Glow Rias Pengantin", category: "Rias", rating: 4.9, pricing: 18000000, portfolioUrls: [], notes: "Rias adat & modern Sunda", isChosen: true, isComparisonSelected: true, installments: [{ id: "i3", amount: 5000000, dueDate: "2026-09-12", status: "Lunas" }, { id: "i4", amount: 13000000, dueDate: "2027-06-12", status: "Belum" }], meetings: [] },
+    { id: "v3", name: "Harmoni Music & Entertainment", category: "Entertainment", rating: 4.7, pricing: 12000000, portfolioUrls: [], notes: "Acoustic band & MC", isChosen: false, isComparisonSelected: true, installments: [], meetings: [] }
+  ],
+  kuaDocs: [
+    { id: "k1", name: "Surat Pengantar RT/RW (Model N1)", requiredFor: "Bersama", status: "Selesai", isEncrypted: false, notes: "Sudah diurus RT", updatedAt: new Date().toISOString().split('T')[0] },
+    { id: "k2", name: "Surat Pengantar Kelurahan (Model N2)", requiredFor: "Bersama", status: "Selesai", isEncrypted: false, notes: "Sudah ditandatangani", updatedAt: new Date().toISOString().split('T')[0] },
+    { id: "k3", name: "Pasfoto Ukuran 2x3 & 4x6 Latar Biru", requiredFor: "Bersama", status: "Dalam Proses", isEncrypted: false, notes: "Tinggal cetak", updatedAt: new Date().toISOString().split('T')[0] }
+  ],
+  notifications: [
+    { id: "notif1", title: "Selamat Datang di Akun Demo!", message: "Gunakan akun demo anditias untuk bereksperimen dengan seluruh fitur secara instan.", type: "system", createdAt: new Date().toLocaleTimeString(), read: false }
+  ]
+};
+
+function withTimeout<T>(promise: Promise<T>, ms: number = 2500): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout")), ms))
+  ]);
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [loading, setLoading] = useState(true);
@@ -112,9 +165,26 @@ export default function App() {
   const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
   const [isSyncingWithGoogle, setIsSyncingWithGoogle] = useState(false);
 
+  // Custom multi ID, PIN, and Password system states
+  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [authError, setAuthError] = useState("");
+  const [dbConfigError, setDbConfigError] = useState<string | null>(null);
+  const [loginId, setLoginId] = useState("");
+  const [loginPin, setLoginPin] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+
+  const [registerId, setRegisterId] = useState("");
+  const [registerPin, setRegisterPin] = useState("");
+  const [registerPassword, setRegisterPassword] = useState("");
+  const [registerOwnerName, setRegisterOwnerName] = useState("");
+  const [registerPartnerName, setRegisterPartnerName] = useState("");
+  const [registerWeddingDate, setRegisterWeddingDate] = useState("2027-07-05");
+  const [registerBudget, setRegisterBudget] = useState(150000000);
+
   // Wedding instance states
   const [weddingId, setWeddingId] = useState<string>("");
   const [weddingDetails, setWeddingDetails] = useState<Wedding | null>(null);
+  const [activeRole, setActiveRole] = useState<CustomRole | null>(null);
 
   // Operational states
   const [budgetItems, setBudgetItems] = useState<BudgetItem[]>([]);
@@ -122,6 +192,10 @@ export default function App() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [kuaDocs, setKuaDocs] = useState<KUADocument[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  // Connection and bypass modes
+  const [useOfflineMode, setUseOfflineMode] = useState(false);
+  const [showOfflineBypass, setShowOfflineBypass] = useState(false);
 
   // Collapsible menu and theme custom states
   const [isMenuExpanded, setIsMenuExpanded] = useState(true);
@@ -185,15 +259,10 @@ export default function App() {
     const updated = { ...weddingDetails, weddingDate: newDate };
     setWeddingDetails(updated);
 
-    if (user?.isDemo) {
-      saveCurrentLocalState({ weddingDetails: updated });
-    } else {
-      try {
-        const { updateDoc, doc } = await import("firebase/firestore");
-        await updateDoc(doc(db, "weddings", weddingId), { weddingDate: newDate });
-      } catch (err) {
-        console.error("Gagal mengupdate tanggal pernikahan:", err);
-      }
+    try {
+      await updateDoc(doc(db, "weddings", weddingId), { weddingDate: newDate });
+    } catch (err) {
+      console.error("Gagal mengupdate tanggal pernikahan:", err);
     }
   };
 
@@ -261,96 +330,399 @@ export default function App() {
     }
 
     return `${formattedDate} (${countdownText})`;
+  }
+
+  const getTabPermission = (tabId: string): "none" | "view" | "edit" => {
+    if (!activeRole) return "edit";
+    if (tabId === "notifications") return "view";
+    const permKey = 
+      tabId === "selected_vendors" ? "vendors" :
+      tabId === "dashboard" ? "dashboard" :
+      tabId === "vendors" ? "vendors" :
+      tabId === "guests" ? "guests" :
+      tabId === "kua" ? "kua" :
+      tabId === "collaboration" ? "collaboration" : "dashboard";
+    return activeRole.permissions[permKey as keyof typeof activeRole.permissions] || "none";
   };
 
-  // Monitor Auth Changes
   useEffect(() => {
-    const demoUserStr = localStorage.getItem("demo_user_session");
-    if (demoUserStr) {
-      try {
-        const demoUser = JSON.parse(demoUserStr);
-        setUser(demoUser);
-        loadOrInitializeWedding(demoUser.email || `anon-${demoUser.uid}`, demoUser);
-        return;
-      } catch (e) {
-        localStorage.removeItem("demo_user_session");
+    if (activeRole) {
+      const currentPermission = getTabPermission(activeTab);
+      if (currentPermission === "none") {
+        const availableTab = TABS.find(tab => getTabPermission(tab.id) !== "none");
+        if (availableTab) {
+          setActiveTab(availableTab.id);
+        }
+      }
+    }
+  }, [activeRole, activeTab]);
+
+  // Timer to show offline bypass options if cloud connection takes more than 1200ms
+  useEffect(() => {
+    let timer: any;
+    if (loading) {
+      timer = setTimeout(() => {
+        setShowOfflineBypass(true);
+      }, 1200);
+    } else {
+      setShowOfflineBypass(false);
+    }
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  const handleForceOffline = () => {
+    setLoading(false);
+    let idToUse = "";
+    let pinToUse = loginPin;
+
+    // Try to find the matching cached wedding ID based on the entered PIN
+    if (pinToUse) {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith("wedding_cache_weddingDetails_")) {
+          const id = key.replace("wedding_cache_weddingDetails_", "");
+          try {
+            const detailsStr = localStorage.getItem(key);
+            if (detailsStr) {
+              const details = JSON.parse(detailsStr);
+              if (details.pin === pinToUse) {
+                idToUse = id;
+                break;
+              } else if (details.roles && Array.isArray(details.roles)) {
+                const r = details.roles.find((r: any) => r.pin === pinToUse);
+                if (r) {
+                  idToUse = id;
+                  break;
+                }
+              }
+            }
+          } catch (e) {}
+        }
       }
     }
 
-    const unsubscribe = initAuth(
-      async (firebaseUser, token) => {
-        setUser(firebaseUser);
-        if (token) {
-          setGoogleAccessToken(token);
-        }
-        await loadOrInitializeWedding(firebaseUser.email || `anon-${firebaseUser.uid}`, firebaseUser);
-      },
-      () => {
-        if (!localStorage.getItem("demo_user_session")) {
-          setUser(null);
-          setLoading(false);
-        }
+    // If empty, try to get from saved session
+    if (!idToUse) {
+      const savedSessionStr = localStorage.getItem("wedding_session");
+      if (savedSessionStr) {
+        try {
+          const session = JSON.parse(savedSessionStr);
+          idToUse = session.weddingId;
+          pinToUse = session.pin;
+        } catch (e) {}
       }
-    );
-    return () => unsubscribe();
+    }
+
+    if (!idToUse) {
+      // If still empty, fall back to demo
+      idToUse = "anditias";
+      pinToUse = "123456";
+    }
+
+    // Try to load cache
+    const cachedDetailsStr = localStorage.getItem("wedding_cache_weddingDetails_" + idToUse);
+    if (cachedDetailsStr) {
+      try {
+        const cachedDetails = JSON.parse(cachedDetailsStr);
+        let matchedRole: CustomRole | null = null;
+        let isOwner = idToUse === "anditias" || (cachedDetails && cachedDetails.pin === pinToUse);
+
+        if (!isOwner && cachedDetails && cachedDetails.roles && Array.isArray(cachedDetails.roles)) {
+          const found = cachedDetails.roles.find((r: any) => r.pin === pinToUse);
+          if (found) {
+            matchedRole = found;
+          }
+        }
+
+        if (isOwner || matchedRole) {
+          const cachedBudget = localStorage.getItem("wedding_cache_budgetItems_" + idToUse);
+          if (cachedBudget) setBudgetItems(JSON.parse(cachedBudget));
+          const cachedGuests = localStorage.getItem("wedding_cache_guests_" + idToUse);
+          if (cachedGuests) setGuests(JSON.parse(cachedGuests));
+          const cachedVendors = localStorage.getItem("wedding_cache_vendors_" + idToUse);
+          if (cachedVendors) setVendors(JSON.parse(cachedVendors));
+          const cachedKua = localStorage.getItem("wedding_cache_kuaDocs_" + idToUse);
+          if (cachedKua) setKuaDocs(JSON.parse(cachedKua));
+          const cachedNotif = localStorage.getItem("wedding_cache_notifications_" + idToUse);
+          if (cachedNotif) setNotifications(JSON.parse(cachedNotif));
+
+          setWeddingDetails(cachedDetails);
+          setActiveRole(matchedRole);
+          setWeddingId(idToUse);
+          setUser({ uid: "offline-user", weddingId: idToUse });
+          const session = { weddingId: idToUse, pin: pinToUse };
+          localStorage.setItem("wedding_session", JSON.stringify(session));
+          return;
+        }
+      } catch (e) {
+        console.error("Gagal load cache offline:", e);
+      }
+    }
+
+    // Default fallback to seed demo account if no cache exists
+    if (idToUse === "anditias" || !cachedDetailsStr) {
+      const session = { weddingId: "anditias", pin: "123456" };
+      localStorage.setItem("wedding_session", JSON.stringify(session));
+      localStorage.setItem("wedding_cache_weddingDetails_anditias", JSON.stringify(DEMO_OFFLINE_DATA.weddingDetails));
+      localStorage.setItem("wedding_cache_budgetItems_anditias", JSON.stringify(DEMO_OFFLINE_DATA.budgetItems));
+      localStorage.setItem("wedding_cache_guests_anditias", JSON.stringify(DEMO_OFFLINE_DATA.guests));
+      localStorage.setItem("wedding_cache_vendors_anditias", JSON.stringify(DEMO_OFFLINE_DATA.vendors));
+      localStorage.setItem("wedding_cache_kuaDocs_anditias", JSON.stringify(DEMO_OFFLINE_DATA.kuaDocs));
+      localStorage.setItem("wedding_cache_notifications_anditias", JSON.stringify(DEMO_OFFLINE_DATA.notifications));
+
+      setBudgetItems(DEMO_OFFLINE_DATA.budgetItems);
+      setGuests(DEMO_OFFLINE_DATA.guests);
+      setVendors(DEMO_OFFLINE_DATA.vendors);
+      setKuaDocs(DEMO_OFFLINE_DATA.kuaDocs);
+      setNotifications(DEMO_OFFLINE_DATA.notifications);
+      setWeddingDetails(DEMO_OFFLINE_DATA.weddingDetails);
+      setWeddingId("anditias");
+      setUser({ uid: "offline-user", weddingId: "anditias" });
+    }
+  };
+
+  // Monitor Auth Changes and Session Recovery
+  useEffect(() => {
+    const initializeAuthAndSession = async () => {
+      try {
+        setLoading(true);
+        // Ensure anonymous sign in so we are authorized in security rules with a fast timeout
+        let currentUser: any = null;
+        try {
+          currentUser = auth.currentUser;
+          if (!currentUser) {
+            currentUser = await withTimeout(anonymousSignIn(), 2500);
+          }
+        } catch (authErr) {
+          console.warn("Gagal auth anonim saat inisialisasi (mungkin offline):", authErr);
+        }
+
+        // Proactive database existence probe check on startup
+        try {
+          await withTimeout(getDoc(doc(db, "_probe_col_", "_probe_doc_")), 1500);
+        } catch (probeErr: any) {
+          console.warn("Sistem mendeteksi status database cloud:", probeErr);
+          const errMsg = probeErr?.message || String(probeErr);
+          if (errMsg.includes("not found") || errMsg.includes("database") || errMsg.includes("Database") || errMsg.includes("project")) {
+            setDbConfigError("Database cloud Firestore tidak ditemukan atau belum aktif. Aplikasi beralih ke Mode Lokal Offline.");
+          }
+        }
+
+        const savedSessionStr = localStorage.getItem("wedding_session");
+        if (savedSessionStr) {
+          const session = JSON.parse(savedSessionStr);
+          if (session.weddingId && session.pin) {
+            // Verify session from firestore
+            const docRef = doc(db, "weddings", session.weddingId);
+            try {
+              // Wrap getDoc with a fast timeout (2.5s) to avoid hanging
+              const docSnap = await withTimeout(getDoc(docRef), 2500);
+              if (docSnap.exists()) {
+                const data = docSnap.data();
+                if (data.pin === session.pin) {
+                  setWeddingId(session.weddingId);
+                  setUser({ uid: currentUser?.uid || "offline-user", weddingId: session.weddingId });
+                  setLoading(false);
+                  return;
+                } else if (data.roles && Array.isArray(data.roles)) {
+                  const matchingRole = data.roles.find((r: any) => r.pin === session.pin);
+                  if (matchingRole) {
+                    setWeddingId(session.weddingId);
+                    setActiveRole(matchingRole);
+                    setUser({ uid: currentUser?.uid || "offline-user", weddingId: session.weddingId });
+                    setLoading(false);
+                    return;
+                  }
+                }
+              }
+            } catch (firestoreErr: any) {
+              console.warn("Gagal verifikasi cloud saat inisialisasi (menggunakan fallback lokal offline):", firestoreErr);
+              const errMsg = firestoreErr?.message || String(firestoreErr);
+              if (errMsg.includes("not found") || errMsg.includes("database") || errMsg.includes("Database") || errMsg.includes("Timeout") || errMsg.includes("timeout")) {
+                setDbConfigError("Database cloud Firestore tidak ditemukan atau belum aktif. Aplikasi beralih ke Mode Lokal Offline.");
+              }
+              // Fallback to local storage cache if firestore is offline or fails
+              const cachedDetailsStr = localStorage.getItem("wedding_cache_weddingDetails_" + session.weddingId);
+              if (cachedDetailsStr) {
+                const cachedDetails = JSON.parse(cachedDetailsStr);
+                if (cachedDetails && cachedDetails.pin === session.pin) {
+                  // Offline recovery success!
+                  const cachedBudget = localStorage.getItem("wedding_cache_budgetItems_" + session.weddingId);
+                  if (cachedBudget) setBudgetItems(JSON.parse(cachedBudget));
+                  const cachedGuests = localStorage.getItem("wedding_cache_guests_" + session.weddingId);
+                  if (cachedGuests) setGuests(JSON.parse(cachedGuests));
+                  const cachedVendors = localStorage.getItem("wedding_cache_vendors_" + session.weddingId);
+                  if (cachedVendors) setVendors(JSON.parse(cachedVendors));
+                  const cachedKua = localStorage.getItem("wedding_cache_kuaDocs_" + session.weddingId);
+                  if (cachedKua) setKuaDocs(JSON.parse(cachedKua));
+                  const cachedNotif = localStorage.getItem("wedding_cache_notifications_" + session.weddingId);
+                  if (cachedNotif) setNotifications(JSON.parse(cachedNotif));
+
+                  setWeddingDetails(cachedDetails);
+                  setWeddingId(session.weddingId);
+                  setUser({ uid: "offline-user", weddingId: session.weddingId });
+                  setLoading(false);
+                  return;
+                } else if (cachedDetails && cachedDetails.roles && Array.isArray(cachedDetails.roles)) {
+                  const matchingRole = cachedDetails.roles.find((r: any) => r.pin === session.pin);
+                  if (matchingRole) {
+                    const cachedBudget = localStorage.getItem("wedding_cache_budgetItems_" + session.weddingId);
+                    if (cachedBudget) setBudgetItems(JSON.parse(cachedBudget));
+                    const cachedGuests = localStorage.getItem("wedding_cache_guests_" + session.weddingId);
+                    if (cachedGuests) setGuests(JSON.parse(cachedGuests));
+                    const cachedVendors = localStorage.getItem("wedding_cache_vendors_" + session.weddingId);
+                    if (cachedVendors) setVendors(JSON.parse(cachedVendors));
+                    const cachedKua = localStorage.getItem("wedding_cache_kuaDocs_" + session.weddingId);
+                    if (cachedKua) setKuaDocs(JSON.parse(cachedKua));
+                    const cachedNotif = localStorage.getItem("wedding_cache_notifications_" + session.weddingId);
+                    if (cachedNotif) setNotifications(JSON.parse(cachedNotif));
+
+                    setWeddingDetails(cachedDetails);
+                    setActiveRole(matchingRole);
+                    setWeddingId(session.weddingId);
+                    setUser({ uid: "offline-user", weddingId: session.weddingId });
+                    setLoading(false);
+                    return;
+                  }
+                }
+              } else if (session.weddingId === "anditias" && session.pin === "123456") {
+                // Seed offline demo account if cache doesn't exist
+                localStorage.setItem("wedding_cache_weddingDetails_anditias", JSON.stringify(DEMO_OFFLINE_DATA.weddingDetails));
+                localStorage.setItem("wedding_cache_budgetItems_anditias", JSON.stringify(DEMO_OFFLINE_DATA.budgetItems));
+                localStorage.setItem("wedding_cache_guests_anditias", JSON.stringify(DEMO_OFFLINE_DATA.guests));
+                localStorage.setItem("wedding_cache_vendors_anditias", JSON.stringify(DEMO_OFFLINE_DATA.vendors));
+                localStorage.setItem("wedding_cache_kuaDocs_anditias", JSON.stringify(DEMO_OFFLINE_DATA.kuaDocs));
+                localStorage.setItem("wedding_cache_notifications_anditias", JSON.stringify(DEMO_OFFLINE_DATA.notifications));
+
+                setBudgetItems(DEMO_OFFLINE_DATA.budgetItems);
+                setGuests(DEMO_OFFLINE_DATA.guests);
+                setVendors(DEMO_OFFLINE_DATA.vendors);
+                setKuaDocs(DEMO_OFFLINE_DATA.kuaDocs);
+                setNotifications(DEMO_OFFLINE_DATA.notifications);
+                setWeddingDetails(DEMO_OFFLINE_DATA.weddingDetails);
+                setWeddingId("anditias");
+                setUser({ uid: "offline-user", weddingId: "anditias" });
+                setLoading(false);
+                return;
+              }
+            }
+          }
+          // If session invalid, clear it
+          localStorage.removeItem("wedding_session");
+        }
+        setUser(null);
+        setLoading(false);
+      } catch (err) {
+        console.error("Gagal inisialisasi sesi:", err);
+        setUser(null);
+        setLoading(false);
+      }
+    };
+
+    initializeAuthAndSession();
   }, []);
 
   // Set up real-time listener for current wedding ID changes
   useEffect(() => {
-    if (!weddingId || user?.isDemo) return;
+    if (!weddingId || user?.uid === "offline-user") return;
 
     // 1. Listen to budget items
     const unsubBudget = onSnapshot(collection(db, "weddings", weddingId, "anggaran"), (snapshot) => {
       const items: BudgetItem[] = [];
       snapshot.forEach((doc) => {
-        items.push({ id: doc.id, ...doc.data() } as BudgetItem);
+        const data = doc.data();
+        if (data && Object.keys(data).length > 1) {
+          items.push({ id: doc.id, ...data } as BudgetItem);
+        }
       });
       setBudgetItems(items);
+      localStorage.setItem("wedding_cache_budgetItems_" + weddingId, JSON.stringify(items));
+    }, (error) => {
+      console.warn("Snapshot budget items error (offline?):", error);
     });
 
     // 2. Listen to guest lists
     const unsubGuests = onSnapshot(collection(db, "weddings", weddingId, "tamu"), (snapshot) => {
       const items: Guest[] = [];
       snapshot.forEach((doc) => {
-        items.push({ id: doc.id, ...doc.data() } as Guest);
+        const data = doc.data();
+        if (data && Object.keys(data).length > 1) {
+          items.push({ id: doc.id, ...data } as Guest);
+        }
       });
       setGuests(items);
+      localStorage.setItem("wedding_cache_guests_" + weddingId, JSON.stringify(items));
+    }, (error) => {
+      console.warn("Snapshot guests error (offline?):", error);
     });
 
     // 3. Listen to vendors
     const unsubVendors = onSnapshot(collection(db, "weddings", weddingId, "vendors"), (snapshot) => {
       const items: Vendor[] = [];
       snapshot.forEach((doc) => {
-        items.push({ id: doc.id, ...doc.data() } as Vendor);
+        const data = doc.data();
+        if (data && Object.keys(data).length > 1) {
+          items.push({ id: doc.id, ...data } as Vendor);
+        }
       });
       setVendors(items);
+      localStorage.setItem("wedding_cache_vendors_" + weddingId, JSON.stringify(items));
+    }, (error) => {
+      console.warn("Snapshot vendors error (offline?):", error);
     });
 
     // 4. Listen to KUA Documents
     const unsubKua = onSnapshot(collection(db, "weddings", weddingId, "dokumenKUA"), (snapshot) => {
       const items: KUADocument[] = [];
       snapshot.forEach((doc) => {
-        items.push({ id: doc.id, ...doc.data() } as KUADocument);
+        const data = doc.data();
+        if (data && Object.keys(data).length > 1) {
+          items.push({ id: doc.id, ...data } as KUADocument);
+        }
       });
       setKuaDocs(items);
+      localStorage.setItem("wedding_cache_kuaDocs_" + weddingId, JSON.stringify(items));
+    }, (error) => {
+      console.warn("Snapshot KUA documents error (offline?):", error);
     });
 
     // 5. Listen to notifications
     const unsubNotif = onSnapshot(collection(db, "weddings", weddingId, "notifikasi"), (snapshot) => {
       const items: NotificationItem[] = [];
       snapshot.forEach((doc) => {
-        items.push({ id: doc.id, ...doc.data() } as NotificationItem);
+        const data = doc.data();
+        if (data && Object.keys(data).length > 1) {
+          items.push({ id: doc.id, ...data } as NotificationItem);
+        }
       });
       // Sort newest notifications first
       items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       setNotifications(items);
+      localStorage.setItem("wedding_cache_notifications_" + weddingId, JSON.stringify(items));
+    }, (error) => {
+      console.warn("Snapshot notifications error (offline?):", error);
     });
 
     // 6. Listen to Wedding details
     const unsubWedding = onSnapshot(doc(db, "weddings", weddingId), (docSnapshot) => {
       if (docSnapshot.exists()) {
-        setWeddingDetails({ id: docSnapshot.id, ...docSnapshot.data() } as Wedding);
+        const details = { id: docSnapshot.id, ...docSnapshot.data() } as Wedding;
+        setWeddingDetails(details);
+        localStorage.setItem("wedding_cache_weddingDetails_" + weddingId, JSON.stringify(details));
+
+        // Real-time permission sync for Custom Role sessions
+        if (activeRole) {
+          const matchingRole = details.roles?.find(r => r.id === activeRole.id);
+          if (matchingRole) {
+            setActiveRole(matchingRole);
+          } else {
+            // Role was deleted! Logout sessions immediately
+            handleLogout();
+          }
+        }
       }
+    }, (error) => {
+      console.warn("Snapshot wedding details error (offline?):", error);
     });
 
     return () => {
@@ -361,7 +733,7 @@ export default function App() {
       unsubNotif();
       unsubWedding();
     };
-  }, [weddingId, user]);
+  }, [weddingId]);
 
   interface LocalWeddingData {
     weddingDetails: Wedding;
@@ -372,296 +744,556 @@ export default function App() {
     notifications: NotificationItem[];
   }
 
-  const loadLocalDemoData = (activeId: string) => {
-    const dataStr = localStorage.getItem(`local_wedding_data_${activeId}`);
-    if (dataStr) {
-      try {
-        const data: LocalWeddingData = JSON.parse(dataStr);
-        setWeddingDetails(data.weddingDetails);
-        setBudgetItems(data.budgetItems || []);
-        setGuests(data.guests || []);
-        setVendors(data.vendors || []);
-        setKuaDocs(data.kuaDocs || []);
-        setNotifications(data.notifications || []);
-        return;
-      } catch (e) {
-        console.error("Gagal memuat data lokal:", e);
-      }
-    }
-
-    // Generate default seed data locally
-    const defaultDetails: Wedding = {
-      id: activeId,
-      ownerEmail: "mempelai.tamu@demo.com",
-      partnerEmail: "",
-      weddingDate: "2027-07-05",
-      ownerName: "Calon Pengantin Pria",
-      partnerName: "Calon Pengantin Wanita",
-      budgetTotal: 150000000,
-      createdAt: new Date().toISOString()
-    };
-
-    const defaultBudget: BudgetItem[] = [
-      { id: "b1", category: "Catering", itemName: "Buffet Utama 500 Pax", allocated: 50000000, actual: 0, status: "Draft", notes: "Estimasi catering tamu" },
-      { id: "b2", category: "Dekorasi", itemName: "Pelaminan & Lorong Masuk Rustic", allocated: 25000000, actual: 0, status: "Draft", notes: "Termasuk hand bouquet" },
-      { id: "b3", category: "MUA", itemName: "Rias Pengantin Akad & Resepsi", allocated: 15000000, actual: 0, status: "Draft" },
-      { id: "b4", category: "Busana", itemName: "Sewa Kebaya & Basofi Pengantin", allocated: 10000000, actual: 0, status: "Draft" },
-      { id: "b5", category: "Entertainment", itemName: "Acoustic Band & Sound System", allocated: 8000000, actual: 0, status: "Draft" },
-      { id: "b6", category: "Souvenir", itemName: "Souvenir Gelas Custom 300 Pcs", allocated: 6000000, actual: 0, status: "Draft" }
-    ];
-
-    const defaultGuests: Guest[] = [
-      { id: "g1", name: "Keluarga Om Sastro", rsvp: "Hadir", category: "Keluarga", contact: "08129999222", invitedCount: 4, checkedIn: false },
-      { id: "g2", name: "Bapak Lurah Setempat", rsvp: "Pending", category: "VVIP", contact: "08138888777", invitedCount: 2, checkedIn: false },
-      { id: "g3", name: "Siti Rahma (Teman SMA)", rsvp: "Tidak Hadir", category: "Teman Sekolah", contact: "siti@gmail.com", invitedCount: 1, checkedIn: false },
-      { id: "g4", name: "Roni Hermansyah", rsvp: "Hadir", category: "Teman Kantor", contact: "0815444555", invitedCount: 2, checkedIn: true }
-    ];
-
-    const defaultVendors: Vendor[] = [
-      {
-        id: "v1",
-        category: "Catering",
-        name: "Catering Delicia Nusantara",
-        specialization: "Spesialis Prasmanan Tradisional Nusantara",
-        contact: "08112223334",
-        status: "Nego",
-        price: 48000000,
-        rating: 5,
-        benefits: "- Bonus Pondokan Bakso 100 Pax\n- Food Tasting 6 Orang\n- Waiter Profesional",
-        notes: "Makanannya terkenal lezat dan pelayanan bintang lima. Lokasi dekat dengan rumah.",
-        installments: [
-          { id: "i1_1", amount: 10000000, dueDate: "2026-08-01", status: "Belum Bayar", description: "DP Booking Tanggal" },
-          { id: "i1_2", amount: 20000000, dueDate: "2026-12-15", status: "Belum Bayar", description: "Termin Kedua" },
-          { id: "i1_3", amount: 18000000, dueDate: "2027-06-01", status: "Belum Bayar", description: "Pelunasan (H-1 Bulan)" }
-        ],
-        payments: []
-      },
-      {
-        id: "v2",
-        category: "Catering",
-        name: "Catering Agung Rasa",
-        specialization: "Spesialis Hidangan Internasional & Western",
-        contact: "08135555666",
-        status: "Riset",
-        price: 52000000,
-        rating: 4,
-        benefits: "- Bonus Pondokan Es Puter\n- Dekorasi Meja Prasmanan Premium",
-        notes: "Lebih mahal, tapi porsi pondokan yang ditawarkan sedikit lebih banyak.",
-        installments: [],
-        payments: []
-      }
-    ];
-
-    const defaultKua: KUADocument[] = [
-      { id: "k1", name: "Surat Pengantar RT/RW (Model N1)", requiredFor: "Bersama", status: "Selesai", isEncrypted: false, notes: "Sudah diurus ke ketua RT setempat.", updatedAt: "2026-07-05" },
-      { id: "k2", name: "Surat Persetujuan Mempelai (Model N4)", requiredFor: "Bersama", status: "Dalam Proses", isEncrypted: false, notes: "Sedang menunggu tanda tangan calon pasangan.", updatedAt: "2026-07-05" },
-      { id: "k3", name: "Pasfoto Ukuran 2x3 & 4x6 Latar Biru", requiredFor: "Bersama", status: "Belum Ada", isEncrypted: false, notes: "Rencana foto bersama akhir pekan ini.", updatedAt: "2026-07-05" }
-    ];
-
-    const defaultNotif: NotificationItem[] = [
-      { id: "n1", title: "Selamat Datang!", message: "Rencana pernikahan 1 tahun Anda telah berhasil diinisialisasi. Mari kelola keuangan & daftar tamu secara terstruktur.", type: "system", createdAt: new Date().toLocaleTimeString(), read: false },
-      { id: "n2", title: "Pengingat Cicilan", message: "Jadwal cicilan pertama senilai Rp 10.000.000 untuk Catering Delicia Nusantara jatuh tempo pada 2026-08-01.", type: "payment", createdAt: new Date().toLocaleTimeString(), read: false }
-    ];
-
-    setWeddingDetails(defaultDetails);
-    setBudgetItems(defaultBudget);
-    setGuests(defaultGuests);
-    setVendors(defaultVendors);
-    setKuaDocs(defaultKua);
-    setNotifications(defaultNotif);
-
-    const initialData: LocalWeddingData = {
-      weddingDetails: defaultDetails,
-      budgetItems: defaultBudget,
-      guests: defaultGuests,
-      vendors: defaultVendors,
-      kuaDocs: defaultKua,
-      notifications: defaultNotif
-    };
-    localStorage.setItem(`local_wedding_data_${activeId}`, JSON.stringify(initialData));
-  };
-
-  const saveCurrentLocalState = (overrides: Partial<LocalWeddingData> = {}) => {
-    if (!weddingId) return;
-    const currentDataStr = localStorage.getItem(`local_wedding_data_${weddingId}`);
-    let currentData: LocalWeddingData;
-    if (currentDataStr) {
-      try {
-        currentData = JSON.parse(currentDataStr);
-      } catch (e) {
-        currentData = {
-          weddingDetails: weddingDetails!,
-          budgetItems,
-          guests,
-          vendors,
-          kuaDocs,
-          notifications
-        };
-      }
-    } else {
-      currentData = {
-        weddingDetails: weddingDetails!,
-        budgetItems,
-        guests,
-        vendors,
-        kuaDocs,
-        notifications
-      };
-    }
-
-    const mergedData = {
-      ...currentData,
-      ...overrides
-    };
-
-    localStorage.setItem(`local_wedding_data_${weddingId}`, JSON.stringify(mergedData));
-  };
-
-  // Load wedding or create initial seed data
-  const loadOrInitializeWedding = async (userEmail: string, currentUser?: any) => {
+  const handleCreateWedding = async (
+    idInput: string,
+    pinInput: string,
+    ownerNameInput: string,
+    partnerNameInput: string,
+    dateInput: string,
+    budgetInput: number
+  ) => {
     try {
       setLoading(true);
+      setAuthError("");
 
-      const activeUser = currentUser || user;
-      const isUserDemo = activeUser?.isDemo;
-
-      if (isUserDemo) {
-        let activeId = localStorage.getItem(`wedding_id_${userEmail}`);
-        if (!activeId) {
-          activeId = `wedding-demo-${crypto.randomUUID().substring(0, 8)}`;
-        }
-        setWeddingId(activeId);
-        localStorage.setItem(`wedding_id_${userEmail}`, activeId);
-        loadLocalDemoData(activeId);
+      const cleanedId = idInput.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "");
+      if (!cleanedId) {
+        setAuthError("ID Pernikahan tidak valid! Gunakan hanya huruf, angka, strip, atau underscore.");
         setLoading(false);
         return;
       }
 
-      // Check if user has a wedding ID saved locally
-      let activeId = localStorage.getItem(`wedding_id_${userEmail}`);
-      
-      if (!activeId) {
-        // Search Firestore weddings where ownerEmail === userEmail or partnerEmail === userEmail
-        const qRef = collection(db, "weddings");
-        const allWeds = await getDocs(qRef);
-        let foundId = "";
-        allWeds.forEach((doc) => {
-          const data = doc.data();
-          if (data.ownerEmail === userEmail || data.partnerEmail === userEmail) {
-            foundId = doc.id;
-          }
-        });
+      if (pinInput.length !== 6 || !/^\d+$/.test(pinInput)) {
+        setAuthError("PIN harus berupa 6 digit angka!");
+        setLoading(false);
+        return;
+      }
 
-        if (foundId) {
-          activeId = foundId;
-        } else {
-          // Generate new wedding ID and seed initial database
-          activeId = `wedding-${crypto.randomUUID().substring(0, 8)}`;
-          await createSeedWedding(activeId, userEmail);
+      // Check if already exists in Firestore with a fast timeout
+      const docRef = doc(db, "weddings", cleanedId);
+      const docSnap = await withTimeout(getDoc(docRef), 2500);
+      if (docSnap.exists()) {
+        setAuthError("ID Pernikahan ini sudah terdaftar! Silakan gunakan ID lain.");
+        setLoading(false);
+        return;
+      }
+
+      // Make sure we have a valid anonymous sign-in session with a quick timeout
+      let currentUser: any = null;
+      try {
+        currentUser = auth.currentUser;
+        if (!currentUser) {
+          currentUser = await withTimeout(anonymousSignIn(), 2500);
+        }
+      } catch (authErr) {
+        console.warn("Gagal auth anonim saat pendaftaran (mungkin offline):", authErr);
+      }
+
+      // Create new Wedding Document
+      const newWedding: Wedding = {
+        id: cleanedId,
+        ownerEmail: "",
+        partnerEmail: "",
+        weddingDate: dateInput,
+        ownerName: ownerNameInput || "Calon Pengantin Pria",
+        partnerName: partnerNameInput || "Calon Pengantin Wanita",
+        budgetTotal: budgetInput,
+        createdAt: new Date().toISOString(),
+        pin: pinInput
+      };
+
+      await withTimeout(setDoc(docRef, newWedding), 2500);
+
+      // Seed default blank KUA checklists with 0 dummy notes
+      const defaultKua: KUADocument[] = [
+        { id: "k1", name: "Surat Pengantar RT/RW (Model N1)", requiredFor: "Bersama", status: "Belum Ada", isEncrypted: false, notes: "", updatedAt: new Date().toISOString().split('T')[0] },
+        { id: "k2", name: "Surat Persetujuan Mempelai (Model N4)", requiredFor: "Bersama", status: "Belum Ada", isEncrypted: false, notes: "", updatedAt: new Date().toISOString().split('T')[0] },
+        { id: "k3", name: "Pasfoto Ukuran 2x3 & 4x6 Latar Biru", requiredFor: "Bersama", status: "Belum Ada", isEncrypted: false, notes: "", updatedAt: new Date().toISOString().split('T')[0] }
+      ];
+      for (const item of defaultKua) {
+        await setDoc(doc(db, "weddings", cleanedId, "dokumenKUA", item.id), item);
+      }
+
+      // Seed welcome notification
+      const welcomeNotif: NotificationItem = {
+        id: "welcome",
+        title: "Selamat Datang!",
+        message: "Rencana pernikahan Anda berhasil dibuat. Kelola anggaran, tamu, dan vendor secara real-time lintas perangkat!",
+        type: "system",
+        createdAt: new Date().toLocaleTimeString(),
+        read: false
+      };
+      await setDoc(doc(db, "weddings", cleanedId, "notifikasi", welcomeNotif.id), welcomeNotif);
+
+      // Save session to localStorage
+      const session = { weddingId: cleanedId, pin: pinInput };
+      localStorage.setItem("wedding_session", JSON.stringify(session));
+
+      setWeddingId(cleanedId);
+      setUser({ uid: currentUser.uid, weddingId: cleanedId });
+      setLoading(false);
+    } catch (err: any) {
+      console.error("Gagal membuat rencana pernikahan (Mencoba fallback offline):", err);
+      const errMsg = err?.message || String(err);
+      if (errMsg.includes("not found") || errMsg.includes("database") || errMsg.includes("Database") || errMsg.includes("Timeout") || errMsg.includes("timeout")) {
+        setDbConfigError("Database cloud Firestore tidak ditemukan atau belum aktif. Aplikasi beralih ke Mode Lokal Offline.");
+      }
+      try {
+        const cleanedId = idInput.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "");
+        if (!cleanedId) {
+          setAuthError("ID Pernikahan tidak valid! Gunakan hanya huruf, angka, strip, atau underscore.");
+          setLoading(false);
+          return;
+        }
+
+        const newWedding: Wedding = {
+          id: cleanedId,
+          ownerEmail: "",
+          partnerEmail: "",
+          weddingDate: dateInput,
+          ownerName: ownerNameInput || "Calon Pengantin Pria",
+          partnerName: partnerNameInput || "Calon Pengantin Wanita",
+          budgetTotal: budgetInput,
+          createdAt: new Date().toISOString(),
+          pin: pinInput
+        };
+
+        // Cache details locally
+        localStorage.setItem("wedding_cache_weddingDetails_" + cleanedId, JSON.stringify(newWedding));
+        
+        // Seed default blank KUA checklists offline
+        const defaultKua: KUADocument[] = [
+          { id: "k1", name: "Surat Pengantar RT/RW (Model N1)", requiredFor: "Bersama", status: "Belum Ada", isEncrypted: false, notes: "", updatedAt: new Date().toISOString().split('T')[0] },
+          { id: "k2", name: "Surat Persetujuan Mempelai (Model N4)", requiredFor: "Bersama", status: "Belum Ada", isEncrypted: false, notes: "", updatedAt: new Date().toISOString().split('T')[0] },
+          { id: "k3", name: "Pasfoto Ukuran 2x3 & 4x6 Latar Biru", requiredFor: "Bersama", status: "Belum Ada", isEncrypted: false, notes: "", updatedAt: new Date().toISOString().split('T')[0] }
+        ];
+        localStorage.setItem("wedding_cache_kuaDocs_" + cleanedId, JSON.stringify(defaultKua));
+
+        // Seed welcome notification offline
+        const welcomeNotif: NotificationItem[] = [{
+          id: "welcome",
+          title: "Selamat Datang Offline!",
+          message: "Rencana pernikahan Anda berhasil dibuat secara lokal di perangkat ini karena kegagalan koneksi cloud.",
+          type: "system",
+          createdAt: new Date().toLocaleTimeString(),
+          read: false
+        }];
+        localStorage.setItem("wedding_cache_notifications_" + cleanedId, JSON.stringify(welcomeNotif));
+
+        const session = { weddingId: cleanedId, pin: pinInput };
+        localStorage.setItem("wedding_session", JSON.stringify(session));
+
+        setBudgetItems([]);
+        setGuests([]);
+        setVendors([]);
+        setKuaDocs(defaultKua);
+        setNotifications(welcomeNotif);
+        setWeddingDetails(newWedding);
+        setWeddingId(cleanedId);
+        setUser({ uid: "offline-user", weddingId: cleanedId });
+        setLoading(false);
+        alert("Gagal terhubung ke database cloud. Rencana pernikahan Anda berhasil dibuat secara lokal (Offline Mode).");
+      } catch (offlineErr) {
+        setAuthError("Gagal menghubungkan ke database cloud. Periksa koneksi Anda.");
+        setLoading(false);
+      }
+    }
+  };
+
+  const handleLoginWedding = async (pinInput: string) => {
+    const cleanedPin = pinInput.trim();
+    try {
+      setLoading(true);
+      setAuthError("");
+
+      if (!cleanedPin) {
+        setAuthError("Silakan masukkan PIN Akses!");
+        setLoading(false);
+        return;
+      }
+
+      if (cleanedPin.length !== 6 || !/^\d+$/.test(cleanedPin)) {
+        setAuthError("PIN harus berupa 6 digit angka!");
+        setLoading(false);
+        return;
+      }
+
+      // 1. Check Offline Mode or fallback scan of localStorage keys
+      if (useOfflineMode) {
+        let foundWeddingId: string | null = null;
+        let foundDetails: Wedding | null = null;
+        let foundRole: CustomRole | null = null;
+
+        // Scan localStorage keys for cached wedding details
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith("wedding_cache_weddingDetails_")) {
+            const id = key.replace("wedding_cache_weddingDetails_", "");
+            try {
+              const detailsStr = localStorage.getItem(key);
+              if (detailsStr) {
+                const details = JSON.parse(detailsStr) as Wedding;
+                if (details.pin === cleanedPin) {
+                  foundWeddingId = id;
+                  foundDetails = details;
+                  foundRole = null;
+                  break;
+                } else if (details.roles && Array.isArray(details.roles)) {
+                  const r = details.roles.find((r: any) => r.pin === cleanedPin);
+                  if (r) {
+                    foundWeddingId = id;
+                    foundDetails = details;
+                    foundRole = r;
+                    break;
+                  }
+                }
+              }
+            } catch (e) {
+              console.error("Gagal membaca cache offline:", e);
+            }
+          }
+        }
+
+        if (foundWeddingId && foundDetails) {
+          const cachedBudget = localStorage.getItem("wedding_cache_budgetItems_" + foundWeddingId);
+          if (cachedBudget) setBudgetItems(JSON.parse(cachedBudget));
+          const cachedGuests = localStorage.getItem("wedding_cache_guests_" + foundWeddingId);
+          if (cachedGuests) setGuests(JSON.parse(cachedGuests));
+          const cachedVendors = localStorage.getItem("wedding_cache_vendors_" + foundWeddingId);
+          if (cachedVendors) setVendors(JSON.parse(cachedVendors));
+          const cachedKua = localStorage.getItem("wedding_cache_kuaDocs_" + foundWeddingId);
+          if (cachedKua) setKuaDocs(JSON.parse(cachedKua));
+          const cachedNotif = localStorage.getItem("wedding_cache_notifications_" + foundWeddingId);
+          if (cachedNotif) setNotifications(JSON.parse(cachedNotif));
+
+          setWeddingDetails(foundDetails);
+          setActiveRole(foundRole);
+          setWeddingId(foundWeddingId);
+          setUser({ uid: "offline-user", weddingId: foundWeddingId });
+          
+          const session = { weddingId: foundWeddingId, pin: cleanedPin };
+          localStorage.setItem("wedding_session", JSON.stringify(session));
+          setLoading(false);
+          return;
+        }
+
+        // Demo account fallback offline
+        if (cleanedPin === "123456") {
+          const session = { weddingId: "anditias", pin: "123456" };
+          localStorage.setItem("wedding_session", JSON.stringify(session));
+          localStorage.setItem("wedding_cache_weddingDetails_anditias", JSON.stringify(DEMO_OFFLINE_DATA.weddingDetails));
+          localStorage.setItem("wedding_cache_budgetItems_anditias", JSON.stringify(DEMO_OFFLINE_DATA.budgetItems));
+          localStorage.setItem("wedding_cache_guests_anditias", JSON.stringify(DEMO_OFFLINE_DATA.guests));
+          localStorage.setItem("wedding_cache_vendors_anditias", JSON.stringify(DEMO_OFFLINE_DATA.vendors));
+          localStorage.setItem("wedding_cache_kuaDocs_anditias", JSON.stringify(DEMO_OFFLINE_DATA.kuaDocs));
+          localStorage.setItem("wedding_cache_notifications_anditias", JSON.stringify(DEMO_OFFLINE_DATA.notifications));
+
+          setBudgetItems(DEMO_OFFLINE_DATA.budgetItems);
+          setGuests(DEMO_OFFLINE_DATA.guests);
+          setVendors(DEMO_OFFLINE_DATA.vendors);
+          setKuaDocs(DEMO_OFFLINE_DATA.kuaDocs);
+          setNotifications(DEMO_OFFLINE_DATA.notifications);
+          setWeddingDetails(DEMO_OFFLINE_DATA.weddingDetails);
+          setActiveRole(null);
+          setWeddingId("anditias");
+          setUser({ uid: "offline-user", weddingId: "anditias" });
+          setLoading(false);
+          return;
+        }
+
+        setAuthError("Data offline untuk PIN ini tidak ditemukan! Silakan masuk menggunakan Mode Cloud terlebih dahulu.");
+        setLoading(false);
+        return;
+      }
+
+      // 2. Cloud Mode: query weddings collection
+      let currentUser: any = null;
+      try {
+        currentUser = auth.currentUser;
+        if (!currentUser) {
+          currentUser = await withTimeout(anonymousSignIn(), 1500);
+        }
+      } catch (authErr) {
+        console.warn("Gagal auth anonim saat login (mungkin offline):", authErr);
+      }
+
+      let foundId: string | null = null;
+      let foundData: Wedding | null = null;
+      let foundRole: CustomRole | null = null;
+
+      // Fast Index Query 1: Find by main admin PIN directly (highly performant)
+      try {
+        const qAdmin = query(collection(db, "weddings"), where("pin", "==", cleanedPin));
+        const adminSnap = await withTimeout(getDocs(qAdmin), 3000);
+        if (!adminSnap.empty) {
+          const docSnap = adminSnap.docs[0];
+          foundId = docSnap.id;
+          foundData = docSnap.data() as Wedding;
+          foundRole = null;
+        }
+      } catch (adminErr) {
+        console.warn("Gagal query Admin PIN:", adminErr);
+      }
+
+      // Fast Index Query 2: Find by role PIN using array-contains (if not found by Admin PIN)
+      if (!foundId) {
+        try {
+          const qRole = query(collection(db, "weddings"), where("rolePins", "array-contains", cleanedPin));
+          const roleSnap = await withTimeout(getDocs(qRole), 3000);
+          if (!roleSnap.empty) {
+            const docSnap = roleSnap.docs[0];
+            foundId = docSnap.id;
+            foundData = docSnap.data() as Wedding;
+            if (foundData.roles) {
+              foundRole = foundData.roles.find((r: any) => r.pin === cleanedPin) || null;
+            }
+          }
+        } catch (roleErr) {
+          console.warn("Gagal query collaborator PIN:", roleErr);
         }
       }
 
-      setWeddingId(activeId);
-      localStorage.setItem(`wedding_id_${userEmail}`, activeId);
+      // Backwards Compatibility Fallback: Scan full collection ONLY if previous optimized queries didn't find anything
+      if (!foundId) {
+        try {
+          const weddingsSnap = await withTimeout(getDocs(collection(db, "weddings")), 4000);
+          weddingsSnap.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data.pin === cleanedPin) {
+              foundId = docSnap.id;
+              foundData = data as Wedding;
+              foundRole = null;
+            } else if (data.roles && Array.isArray(data.roles)) {
+              const r = data.roles.find((r: any) => r.pin === cleanedPin);
+              if (r) {
+                foundId = docSnap.id;
+                foundData = data as Wedding;
+                foundRole = r;
+              }
+            }
+          });
+        } catch (fallbackErr) {
+          console.warn("Fallback full collection scan failed or timed out:", fallbackErr);
+        }
+      }
+
+      if (foundId && foundData) {
+        const session = { weddingId: foundId, pin: cleanedPin };
+        localStorage.setItem("wedding_session", JSON.stringify(session));
+
+        setWeddingDetails(foundData);
+        setActiveRole(foundRole);
+        setWeddingId(foundId);
+        setUser({ uid: currentUser?.uid || "offline-user", weddingId: foundId });
+        setLoading(false);
+        return;
+      }
+
+      // Demo fallback if cloud did not find the PIN
+      if (cleanedPin === "123456") {
+        const session = { weddingId: "anditias", pin: "123456" };
+        localStorage.setItem("wedding_session", JSON.stringify(session));
+        localStorage.setItem("wedding_cache_weddingDetails_anditias", JSON.stringify(DEMO_OFFLINE_DATA.weddingDetails));
+        localStorage.setItem("wedding_cache_budgetItems_anditias", JSON.stringify(DEMO_OFFLINE_DATA.budgetItems));
+        localStorage.setItem("wedding_cache_guests_anditias", JSON.stringify(DEMO_OFFLINE_DATA.guests));
+        localStorage.setItem("wedding_cache_vendors_anditias", JSON.stringify(DEMO_OFFLINE_DATA.vendors));
+        localStorage.setItem("wedding_cache_kuaDocs_anditias", JSON.stringify(DEMO_OFFLINE_DATA.kuaDocs));
+        localStorage.setItem("wedding_cache_notifications_anditias", JSON.stringify(DEMO_OFFLINE_DATA.notifications));
+
+        setBudgetItems(DEMO_OFFLINE_DATA.budgetItems);
+        setGuests(DEMO_OFFLINE_DATA.guests);
+        setVendors(DEMO_OFFLINE_DATA.vendors);
+        setKuaDocs(DEMO_OFFLINE_DATA.kuaDocs);
+        setNotifications(DEMO_OFFLINE_DATA.notifications);
+        setWeddingDetails(DEMO_OFFLINE_DATA.weddingDetails);
+        setWeddingId("anditias");
+        setUser({ uid: "offline-user", weddingId: "anditias" });
+        setLoading(false);
+        return;
+      }
+
+      setAuthError("PIN tidak terdaftar! Silakan periksa kembali PIN Anda atau hubungi pasangan Anda (Admin) untuk konfirmasi.");
       setLoading(false);
-    } catch (err) {
-      console.error("Gagal menginisialisasi database:", err);
+    } catch (err: any) {
+      console.error("Gagal masuk ke rencana pernikahan:", err);
+      const errMsg = err?.message || String(err);
+      if (errMsg.includes("not found") || errMsg.includes("database") || errMsg.includes("Database") || errMsg.includes("Timeout") || errMsg.includes("timeout")) {
+        setDbConfigError("Database cloud Firestore tidak ditemukan atau belum aktif. Aplikasi beralih ke Mode Lokal Offline.");
+      }
+      
+      // Resilient Fallback: scan local cache if cloud fails, to prevent locking out offline users
+      let foundWeddingId: string | null = null;
+      let foundDetails: Wedding | null = null;
+      let foundRole: CustomRole | null = null;
+
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith("wedding_cache_weddingDetails_")) {
+          const id = key.replace("wedding_cache_weddingDetails_", "");
+          try {
+            const detailsStr = localStorage.getItem(key);
+            if (detailsStr) {
+              const details = JSON.parse(detailsStr) as Wedding;
+              if (details.pin === cleanedPin) {
+                foundWeddingId = id;
+                foundDetails = details;
+                foundRole = null;
+                break;
+              } else if (details.roles && Array.isArray(details.roles)) {
+                const r = details.roles.find((r: any) => r.pin === cleanedPin);
+                if (r) {
+                  foundWeddingId = id;
+                  foundDetails = details;
+                  foundRole = r;
+                  break;
+                }
+              }
+            }
+          } catch (e) {}
+        }
+      }
+
+      if (foundWeddingId && foundDetails) {
+        const cachedBudget = localStorage.getItem("wedding_cache_budgetItems_" + foundWeddingId);
+        if (cachedBudget) setBudgetItems(JSON.parse(cachedBudget));
+        const cachedGuests = localStorage.getItem("wedding_cache_guests_" + foundWeddingId);
+        if (cachedGuests) setGuests(JSON.parse(cachedGuests));
+        const cachedVendors = localStorage.getItem("wedding_cache_vendors_" + foundWeddingId);
+        if (cachedVendors) setVendors(JSON.parse(cachedVendors));
+        const cachedKua = localStorage.getItem("wedding_cache_kuaDocs_" + foundWeddingId);
+        if (cachedKua) setKuaDocs(JSON.parse(cachedKua));
+        const cachedNotif = localStorage.getItem("wedding_cache_notifications_" + foundWeddingId);
+        if (cachedNotif) setNotifications(JSON.parse(cachedNotif));
+
+        setWeddingDetails(foundDetails);
+        setActiveRole(foundRole);
+        setWeddingId(foundWeddingId);
+        setUser({ uid: "offline-user", weddingId: foundWeddingId });
+        
+        const session = { weddingId: foundWeddingId, pin: cleanedPin };
+        localStorage.setItem("wedding_session", JSON.stringify(session));
+        setLoading(false);
+        alert("Terhubung dalam Mode Offline karena tidak dapat menjangkau database cloud.");
+        return;
+      }
+
+      // Demo fallback if everything offline and pin is demo
+      if (cleanedPin === "123456") {
+        const session = { weddingId: "anditias", pin: "123456" };
+        localStorage.setItem("wedding_session", JSON.stringify(session));
+        localStorage.setItem("wedding_cache_weddingDetails_anditias", JSON.stringify(DEMO_OFFLINE_DATA.weddingDetails));
+        localStorage.setItem("wedding_cache_budgetItems_anditias", JSON.stringify(DEMO_OFFLINE_DATA.budgetItems));
+        localStorage.setItem("wedding_cache_guests_anditias", JSON.stringify(DEMO_OFFLINE_DATA.guests));
+        localStorage.setItem("wedding_cache_vendors_anditias", JSON.stringify(DEMO_OFFLINE_DATA.vendors));
+        localStorage.setItem("wedding_cache_kuaDocs_anditias", JSON.stringify(DEMO_OFFLINE_DATA.kuaDocs));
+        localStorage.setItem("wedding_cache_notifications_anditias", JSON.stringify(DEMO_OFFLINE_DATA.notifications));
+
+        setBudgetItems(DEMO_OFFLINE_DATA.budgetItems);
+        setGuests(DEMO_OFFLINE_DATA.guests);
+        setVendors(DEMO_OFFLINE_DATA.vendors);
+        setKuaDocs(DEMO_OFFLINE_DATA.kuaDocs);
+        setNotifications(DEMO_OFFLINE_DATA.notifications);
+        setWeddingDetails(DEMO_OFFLINE_DATA.weddingDetails);
+        setWeddingId("anditias");
+        setUser({ uid: "offline-user", weddingId: "anditias" });
+        setLoading(false);
+        alert("Terhubung dalam Mode Demo secara offline.");
+        return;
+      }
+
+      setAuthError("Gagal menghubungkan ke database cloud. Silakan centang 'Bekerja Offline' di bawah untuk menggunakan mode lokal atau hubungi Admin.");
       setLoading(false);
     }
   };
 
-  const createSeedWedding = async (id: string, email: string) => {
-    // 1. Create main Wedding doc
-    const newWedding: Wedding = {
-      id,
-      ownerEmail: email,
-      partnerEmail: "",
-      weddingDate: "2027-07-05", // 1 year from now
-      ownerName: "Calon Pengantin Pria",
-      partnerName: "Calon Pengantin Wanita",
-      budgetTotal: 150000000, // Rp 150.000.000
-      createdAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, "weddings", id), newWedding);
-
-    // 2. Seed budget items
-    const seedBudget: BudgetItem[] = [
-      { id: "b1", category: "Catering", itemName: "Buffet Utama 500 Pax", allocated: 50000000, actual: 0, status: "Draft", notes: "Estimasi catering tamu" },
-      { id: "b2", category: "Dekorasi", itemName: "Pelaminan & Lorong Masuk Rustic", allocated: 25000000, actual: 0, status: "Draft", notes: "Termasuk hand bouquet" },
-      { id: "b3", category: "MUA", itemName: "Rias Pengantin Akad & Resepsi", allocated: 15000000, actual: 0, status: "Draft" },
-      { id: "b4", category: "Busana", itemName: "Sewa Kebaya & Basofi Pengantin", allocated: 10000000, actual: 0, status: "Draft" },
-      { id: "b5", category: "Entertainment", itemName: "Acoustic Band & Sound System", allocated: 8000000, actual: 0, status: "Draft" },
-      { id: "b6", category: "Souvenir", itemName: "Souvenir Gelas Custom 300 Pcs", allocated: 6000000, actual: 0, status: "Draft" }
-    ];
-    for (const item of seedBudget) {
-      await setDoc(doc(db, "weddings", id, "anggaran", item.id), item);
+  const handleLogout = async () => {
+    localStorage.removeItem("wedding_session");
+    setWeddingId("");
+    setUser(null);
+    setWeddingDetails(null);
+    setActiveRole(null);
+    setBudgetItems([]);
+    setGuests([]);
+    setVendors([]);
+    setKuaDocs([]);
+    setNotifications([]);
+    try {
+      await logoutUser();
+    } catch (e) {
+      console.warn("Sesi Firebase logout gagal", e);
     }
+  };
 
-    // 3. Seed guests
-    const seedGuests: Guest[] = [
-      { id: "g1", name: "Keluarga Om Sastro", rsvp: "Hadir", category: "Keluarga", contact: "08129999222", invitedCount: 4, checkedIn: false },
-      { id: "g2", name: "Bapak Lurah Setempat", rsvp: "Pending", category: "VVIP", contact: "08138888777", invitedCount: 2, checkedIn: false },
-      { id: "g3", name: "Siti Rahma (Teman SMA)", rsvp: "Tidak Hadir", category: "Teman Sekolah", contact: "siti@gmail.com", invitedCount: 1, checkedIn: false },
-      { id: "g4", name: "Roni Hermansyah", rsvp: "Hadir", category: "Teman Kantor", contact: "0815444555", invitedCount: 2, checkedIn: true }
-    ];
-    for (const item of seedGuests) {
-      await setDoc(doc(db, "weddings", id, "tamu", item.id), item);
-    }
-
-    // 4. Seed vendors
-    const seedVendors: Vendor[] = [
-      {
-        id: "v1",
-        category: "Catering",
-        name: "Catering Delicia Nusantara",
-        contact: "08112223334",
-        status: "Nego",
-        price: 48000000,
-        rating: 5,
-        benefits: "- Bonus Pondokan Bakso 100 Pax\n- Food Tasting 6 Orang\n- Waiter Profesional",
-        notes: "Makanannya terkenal lezat dan pelayanan bintang lima. Lokasi dekat dengan rumah.",
-        installments: [
-          { id: "i1_1", amount: 10000000, dueDate: "2026-08-01", status: "Belum Bayar", description: "DP Booking Tanggal" },
-          { id: "i1_2", amount: 20000000, dueDate: "2026-12-15", status: "Belum Bayar", description: "Termin Kedua" },
-          { id: "i1_3", amount: 18000000, dueDate: "2027-06-01", status: "Belum Bayar", description: "Pelunasan (H-1 Bulan)" }
-        ],
-        payments: []
-      },
-      {
-        id: "v2",
-        category: "Catering",
-        name: "Catering Agung Rasa",
-        contact: "08135555666",
-        status: "Riset",
-        price: 52000000,
-        rating: 4,
-        benefits: "- Bonus Pondokan Es Puter\n- Dekorasi Meja Prasmanan Premium",
-        notes: "Lebih mahal, tapi porsi pondokan yang ditawarkan sedikit lebih banyak.",
-        installments: [],
-        payments: []
+  const handleGoogleLogin = async () => {
+    try {
+      const result = await googleSignIn();
+      if (result && result.accessToken) {
+        setGoogleAccessToken(result.accessToken);
       }
-    ];
-    for (const item of seedVendors) {
-      await setDoc(doc(db, "weddings", id, "vendors", item.id), item);
+    } catch (err) {
+      console.error("Gagal menghubungkan Google Calendar:", err);
     }
+  };
 
-    // 5. Seed KUA checklist
-    const seedKUA: KUADocument[] = [
-      { id: "k1", name: "Surat Pengantar RT/RW (Model N1)", requiredFor: "Bersama", status: "Selesai", isEncrypted: false, notes: "Sudah diurus ke ketua RT setempat.", updatedAt: "2026-07-05" },
-      { id: "k2", name: "Surat Persetujuan Mempelai (Model N4)", requiredFor: "Bersama", status: "Dalam Proses", isEncrypted: false, notes: "Sedang menunggu tanda tangan calon pasangan.", updatedAt: "2026-07-05" },
-      { id: "k3", name: "Pasfoto Ukuran 2x3 & 4x6 Latar Biru", requiredFor: "Bersama", status: "Belum Ada", isEncrypted: false, notes: "Rencana foto bersama akhir pekan ini.", updatedAt: "2026-07-05" }
-    ];
-    for (const item of seedKUA) {
-      await setDoc(doc(db, "weddings", id, "dokumenKUA", item.id), item);
+  const handleUpdatePartnerEmail = async (email: string) => {
+    if (!weddingId) return;
+    try {
+      await updateDoc(doc(db, "weddings", weddingId), { partnerEmail: email });
+    } catch (err) {
+      console.error("Gagal memperbarui email pasangan:", err);
     }
+  };
 
-    // 6. Seed notifications
-    const seedNotif: NotificationItem[] = [
-      { id: "n1", title: "Selamat Datang!", message: "Rencana pernikahan 1 tahun Anda telah berhasil diinisialisasi. Mari kelola keuangan & daftar tamu secara terstruktur.", type: "system", createdAt: new Date().toLocaleTimeString(), read: false },
-      { id: "n2", title: "Pengingat Cicilan", message: "Jadwal cicilan pertama senilai Rp 10.000.000 untuk Catering Delicia Nusantara jatuh tempo pada 2026-08-01.", type: "payment", createdAt: new Date().toLocaleTimeString(), read: false }
-    ];
-    for (const item of seedNotif) {
-      await setDoc(doc(db, "weddings", id, "notifikasi", item.id), item);
+  const handleUpdateRoles = async (newRoles: CustomRole[]) => {
+    if (!weddingId) return;
+    try {
+      const pins = newRoles.map(r => r.pin).filter(p => !!p);
+      await updateDoc(doc(db, "weddings", weddingId), { 
+        roles: newRoles,
+        rolePins: pins
+      });
+      if (weddingDetails) {
+        const updatedDetails = { ...weddingDetails, roles: newRoles, rolePins: pins };
+        setWeddingDetails(updatedDetails);
+        localStorage.setItem("wedding_cache_weddingDetails_" + weddingId, JSON.stringify(updatedDetails));
+      }
+    } catch (err) {
+      console.error("Gagal memperbarui daftar PIN ID login kolaborasi:", err);
+    }
+  };
+
+  const handleJoinWeddingId = async (id: string) => {
+    try {
+      const cleanedId = id.trim().toLowerCase();
+      if (!cleanedId) return;
+
+      const docSnap = await getDoc(doc(db, "weddings", cleanedId));
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        const pinPrompt = prompt("Masukkan PIN 6 Digit untuk Wedding ID ini:");
+        const passwordPrompt = prompt("Masukkan Password untuk Wedding ID ini:");
+        
+        if (data.pin === pinPrompt && data.password === passwordPrompt) {
+          const session = { weddingId: cleanedId, pin: pinPrompt, password: passwordPrompt };
+          localStorage.setItem("wedding_session", JSON.stringify(session));
+          setWeddingId(cleanedId);
+          setUser({ uid: "cloud-anonymous-session", weddingId: cleanedId });
+          alert("Berhasil terhubung ke database pernikahan pasangan Anda!");
+        } else {
+          alert("PIN atau Password salah!");
+        }
+      } else {
+        alert("ID pernikahan tidak ditemukan. Pastikan kodenya benar.");
+      }
+    } catch (err) {
+      alert("Kesalahan pencarian database.");
+    }
+  };
+
+  const handleCreateNewWedding = () => {
+    const confirmNew = window.confirm("Apakah Anda ingin keluar dari rencana saat ini dan diarahkan ke layar pembuatan rencana pernikahan baru?");
+    if (confirmNew) {
+      handleLogout();
     }
   };
 
@@ -711,76 +1343,22 @@ export default function App() {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    try {
-      const result = await googleSignIn();
-      if (result) {
-        setUser(result.user);
-        if (result.accessToken) {
-          setGoogleAccessToken(result.accessToken);
-        }
-      }
-    } catch (err) {
-      alert("Gagal masuk dengan Google.");
-    }
-  };
-
-  const handleDemoLogin = async () => {
-    try {
-      // Try to sign in anonymously with Firebase first
-      const result = await anonymousSignIn();
-      setUser(result);
-    } catch (err: any) {
-      console.warn("Firebase anonymous sign-in is disabled/restricted, falling back to secure offline local guest mode:", err);
-      // Fallback: Create a mock user object and save it in localStorage
-      const demoUser = {
-        uid: "demo-guest-user",
-        email: "mempelai.tamu@demo.com",
-        displayName: "Mempelai Tamu (Offline)",
-        isDemo: true
-      };
-      localStorage.setItem("demo_user_session", JSON.stringify(demoUser));
-      setUser(demoUser);
-      await loadOrInitializeWedding("mempelai.tamu@demo.com", demoUser);
-    }
-  };
-
-  const handleLogout = async () => {
-    localStorage.removeItem("demo_user_session");
-    // Clear cache keys
-    const keys = Object.keys(localStorage);
-    keys.forEach(k => {
-      if (k.startsWith("wedding_id_mempelai.tamu") || k.startsWith("local_wedding_data_")) {
-        localStorage.removeItem(k);
-      }
-    });
-    try {
-      await logoutUser();
-    } catch (e) {
-      console.warn("Firebase sign out failed or already signed out", e);
-    }
-    setUser(null);
-  };
-
   // Firestore update wrappers to reflect real-time cloud operations
   const handleUpdateBudgetItems = async (items: BudgetItem[]) => {
-    if (user?.isDemo) {
-      setBudgetItems(items);
-      saveCurrentLocalState({ budgetItems: items });
-      return;
-    }
-    // Sync with Firestore collection: delete old ones not in list, and update/set new ones
     try {
-      // Find deleted
-      const currentItems = budgetItems;
-      const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
-      for (const item of deleted) {
-        await setDoc(doc(db, "weddings", weddingId, "anggaran", item.id), {}); // delete/empty document representation
-      }
+      setBudgetItems(items);
+      localStorage.setItem("wedding_cache_budgetItems_" + weddingId, JSON.stringify(items));
 
-      // Save/update items
-      for (const item of items) {
-        await setDoc(doc(db, "weddings", weddingId, "anggaran", item.id), item);
+      if (user?.uid !== "offline-user" && navigator.onLine) {
+        const currentItems = budgetItems;
+        const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
+        for (const item of deleted) {
+          await setDoc(doc(db, "weddings", weddingId, "anggaran", item.id), {});
+        }
+
+        for (const item of items) {
+          await setDoc(doc(db, "weddings", weddingId, "anggaran", item.id), item);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -788,20 +1366,20 @@ export default function App() {
   };
 
   const handleUpdateGuests = async (items: Guest[]) => {
-    if (user?.isDemo) {
-      setGuests(items);
-      saveCurrentLocalState({ guests: items });
-      return;
-    }
     try {
-      const currentItems = guests;
-      const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
-      for (const item of deleted) {
-        await setDoc(doc(db, "weddings", weddingId, "tamu", item.id), {});
-      }
+      setGuests(items);
+      localStorage.setItem("wedding_cache_guests_" + weddingId, JSON.stringify(items));
 
-      for (const item of items) {
-        await setDoc(doc(db, "weddings", weddingId, "tamu", item.id), item);
+      if (user?.uid !== "offline-user" && navigator.onLine) {
+        const currentItems = guests;
+        const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
+        for (const item of deleted) {
+          await setDoc(doc(db, "weddings", weddingId, "tamu", item.id), {});
+        }
+
+        for (const item of items) {
+          await setDoc(doc(db, "weddings", weddingId, "tamu", item.id), item);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -809,62 +1387,43 @@ export default function App() {
   };
 
   const handleUpdateVendors = async (items: Vendor[]) => {
-    if (user?.isDemo) {
-      setVendors(items);
-      const currentItems = vendors;
-      
-      // Look for vendor status changes to notify instantly
-      const changedStatusVendors = items.filter(ni => {
-        const original = currentItems.find(ci => ci.id === ni.id);
-        return original && original.status !== ni.status;
-      });
-
-      let updatedNotifs = [...notifications];
-      for (const item of changedStatusVendors) {
-        const notification: NotificationItem = {
-          id: crypto.randomUUID(),
-          title: "Status Vendor Diperbarui",
-          message: `Vendor "${item.name}" kini berubah status kerja sama menjadi: "${item.status}"`,
-          type: "vendor",
-          createdAt: new Date().toLocaleTimeString(),
-          read: false
-        };
-        updatedNotifs = [notification, ...updatedNotifs];
-      }
-      if (changedStatusVendors.length > 0) {
-        setNotifications(updatedNotifs);
-      }
-      saveCurrentLocalState({ vendors: items, notifications: updatedNotifs });
-      return;
-    }
     try {
-      const currentItems = vendors;
-      
-      // Look for vendor status changes to notify instantly
-      const changedStatusVendors = items.filter(ni => {
-        const original = currentItems.find(ci => ci.id === ni.id);
-        return original && original.status !== ni.status;
-      });
+      setVendors(items);
+      localStorage.setItem("wedding_cache_vendors_" + weddingId, JSON.stringify(items));
 
-      for (const item of changedStatusVendors) {
-        const notification: NotificationItem = {
-          id: crypto.randomUUID(),
-          title: "Status Vendor Diperbarui",
-          message: `Vendor "${item.name}" kini berubah status kerja sama menjadi: "${item.status}"`,
-          type: "vendor",
-          createdAt: new Date().toLocaleTimeString(),
-          read: false
-        };
-        await setDoc(doc(db, "weddings", weddingId, "notifikasi", notification.id), notification);
-      }
+      if (user?.uid !== "offline-user" && navigator.onLine) {
+        const currentItems = vendors;
+        
+        // Look for vendor status changes to notify instantly
+        const changedStatusVendors = items.filter(ni => {
+          const original = currentItems.find(ci => ci.id === ni.id);
+          return original && original.status !== ni.status;
+        });
 
-      const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
-      for (const item of deleted) {
-        await setDoc(doc(db, "weddings", weddingId, "vendors", item.id), {});
-      }
+        for (const item of changedStatusVendors) {
+          const notification: NotificationItem = {
+            id: crypto.randomUUID(),
+            title: "Status Vendor Diperbarui",
+            message: `Vendor "${item.name}" kini berubah status kerja sama menjadi: "${item.status}"`,
+            type: "vendor",
+            createdAt: new Date().toLocaleTimeString(),
+            read: false
+          };
+          const updatedNotifs = [notification, ...notifications];
+          setNotifications(updatedNotifs);
+          localStorage.setItem("wedding_cache_notifications_" + weddingId, JSON.stringify(updatedNotifs));
 
-      for (const item of items) {
-        await setDoc(doc(db, "weddings", weddingId, "vendors", item.id), item);
+          await setDoc(doc(db, "weddings", weddingId, "notifikasi", notification.id), notification);
+        }
+
+        const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
+        for (const item of deleted) {
+          await setDoc(doc(db, "weddings", weddingId, "vendors", item.id), {});
+        }
+
+        for (const item of items) {
+          await setDoc(doc(db, "weddings", weddingId, "vendors", item.id), item);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -872,104 +1431,49 @@ export default function App() {
   };
 
   const handleUpdateDocuments = async (items: KUADocument[]) => {
-    if (user?.isDemo) {
+    try {
       setKuaDocs(items);
-      saveCurrentLocalState({ kuaDocs: items });
-      return;
-    }
-    try {
-      const currentItems = kuaDocs;
-      const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
-      for (const item of deleted) {
-        await setDoc(doc(db, "weddings", weddingId, "dokumenKUA", item.id), {});
-      }
+      localStorage.setItem("wedding_cache_kuaDocs_" + weddingId, JSON.stringify(items));
 
-      for (const item of items) {
-        await setDoc(doc(db, "weddings", weddingId, "dokumenKUA", item.id), item);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleUpdatePartnerEmail = async (email: string) => {
-    if (!weddingDetails) return;
-    if (user?.isDemo) {
-      const updated = { ...weddingDetails, partnerEmail: email };
-      setWeddingDetails(updated);
-      saveCurrentLocalState({ weddingDetails: updated });
-      return;
-    }
-    try {
-      await updateDoc(doc(db, "weddings", weddingId), { partnerEmail: email });
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleJoinWeddingId = async (id: string) => {
-    if (user?.isDemo) {
-      setWeddingId(id);
-      localStorage.setItem(`wedding_id_mempelai.tamu@demo.com`, id);
-      loadLocalDemoData(id);
-      alert("Berhasil terhubung ke database pernikahan pasangan Anda!");
-      return;
-    }
-    try {
-      const docSnap = await getDoc(doc(db, "weddings", id));
-      if (docSnap.exists()) {
-        setWeddingId(id);
-        if (user) {
-          localStorage.setItem(`wedding_id_${user.email || user.uid}`, id);
+      if (user?.uid !== "offline-user" && navigator.onLine) {
+        const currentItems = kuaDocs;
+        const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
+        for (const item of deleted) {
+          await setDoc(doc(db, "weddings", weddingId, "dokumenKUA", item.id), {});
         }
-        alert("Berhasil terhubung ke database pernikahan pasangan Anda!");
-      } else {
-        alert("ID pernikahan tidak ditemukan. Pastikan kodenya benar.");
+
+        for (const item of items) {
+          await setDoc(doc(db, "weddings", weddingId, "dokumenKUA", item.id), item);
+        }
       }
     } catch (err) {
-      alert("Kesalahan pencarian database.");
-    }
-  };
-
-  const handleCreateNewWedding = async () => {
-    if (window.confirm("Buat rencana pernikahan baru? Rencana saat ini akan dicadangkan.")) {
-      const newId = `wedding-${crypto.randomUUID().substring(0, 8)}`;
-      if (user?.isDemo) {
-        setWeddingId(newId);
-        localStorage.setItem(`wedding_id_mempelai.tamu@demo.com`, newId);
-        loadLocalDemoData(newId);
-        return;
-      }
-      const userEmail = user?.email || `anon-${user?.uid}`;
-      await createSeedWedding(newId, userEmail);
-      setWeddingId(newId);
-      localStorage.setItem(`wedding_id_${userEmail}`, newId);
+      console.error(err);
     }
   };
 
   const handleMarkNotifRead = async (id: string) => {
-    if (user?.isDemo) {
-      const updated = notifications.map(n => n.id === id ? { ...n, read: true } : n);
-      setNotifications(updated);
-      saveCurrentLocalState({ notifications: updated });
-      return;
-    }
     try {
-      await updateDoc(doc(db, "weddings", weddingId, "notifikasi", id), { read: true });
+      const updatedNotifs = notifications.map(n => n.id === id ? { ...n, read: true } : n);
+      setNotifications(updatedNotifs);
+      localStorage.setItem("wedding_cache_notifications_" + weddingId, JSON.stringify(updatedNotifs));
+
+      if (user?.uid !== "offline-user" && navigator.onLine) {
+        await updateDoc(doc(db, "weddings", weddingId, "notifikasi", id), { read: true });
+      }
     } catch (err) {
       console.error(err);
     }
   };
 
   const handleClearAllNotif = async () => {
-    if (user?.isDemo) {
-      setNotifications([]);
-      saveCurrentLocalState({ notifications: [] });
-      return;
-    }
     try {
-      for (const n of notifications) {
-        await setDoc(doc(db, "weddings", weddingId, "notifikasi", n.id), {});
+      setNotifications([]);
+      localStorage.setItem("wedding_cache_notifications_" + weddingId, JSON.stringify([]));
+
+      if (user?.uid !== "offline-user" && navigator.onLine) {
+        for (const n of notifications) {
+          await setDoc(doc(db, "weddings", weddingId, "notifikasi", n.id), {});
+        }
       }
     } catch (err) {
       console.error(err);
@@ -978,16 +1482,16 @@ export default function App() {
 
   const handleUpdateTotalBudget = async (total: number) => {
     if (!weddingDetails) return;
-    if (user?.isDemo) {
-      const updated = { ...weddingDetails, budgetTotal: total };
-      setWeddingDetails(updated);
-      saveCurrentLocalState({ weddingDetails: updated });
-      return;
-    }
-    try {
-      await updateDoc(doc(db, "weddings", weddingId), { budgetTotal: total });
-    } catch (err) {
-      console.error(err);
+    const updated = { ...weddingDetails, budgetTotal: total };
+    setWeddingDetails(updated);
+    localStorage.setItem("wedding_cache_weddingDetails_" + weddingId, JSON.stringify(updated));
+
+    if (user?.uid !== "offline-user" && navigator.onLine) {
+      try {
+        await updateDoc(doc(db, "weddings", weddingId), { budgetTotal: total });
+      } catch (err) {
+        console.error(err);
+      }
     }
   };
 
@@ -1004,62 +1508,254 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-sans">
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-sans p-4">
         <Heart className="w-12 h-12 text-rose-500 fill-rose-500 animate-bounce mb-3" />
         <h3 className="text-base font-bold text-gray-800">Menyiapkan Perencana Pernikahan...</h3>
-        <p className="text-xs text-gray-400 mt-1">Mengoneksikan sinkronisasi cloud real-time secara aman</p>
+        <p className="text-xs text-gray-400 mt-1 text-center">Mengoneksikan sinkronisasi cloud real-time secara aman</p>
+        
+        {showOfflineBypass && (
+          <button
+            onClick={handleForceOffline}
+            className="mt-6 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl transition shadow-xs flex items-center gap-2 animate-fadeIn"
+          >
+            🔌 Terlalu lama? Masuk Mode Offline
+          </button>
+        )}
       </div>
     );
   }
 
-  // Not logged in view
+  // Not logged in view using Custom ID/PIN/Password Cloud System
   if (!user) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 font-sans">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-gray-100 p-8 shadow-xl text-center space-y-6">
-          <div className="inline-flex p-4 rounded-full bg-rose-50 text-rose-500">
-            <Heart className="w-12 h-12 fill-rose-500" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Wedding Planner</h1>
-            <p className="text-xs text-gray-500 mt-1">Aplikasi Perencanaan & Sinkronisasi Pernikahan Impian 1 Tahun Kedepan</p>
-          </div>
-
-          <div className="bg-rose-50/50 p-4 rounded-xl text-left border border-rose-100/50 text-xs text-rose-800 space-y-2">
-            <p className="font-semibold flex items-center gap-1">
-              <ShieldCheck className="w-4 h-4" /> Fitur Rencana Pernikahan Unggulan:
-            </p>
-            <ul className="list-disc list-inside space-y-1 text-gray-700">
-              <li>Komparasi vendor riset side-by-side</li>
-              <li>Enkripsi berkas KUA privat & tanda terima aman</li>
-              <li>Pengingat jatuh tempo cicilan termin otomatis</li>
-              <li>Kolaborasi instan real-time dengan pasangan</li>
-              <li>Sinkronisasi kalender HP via Google Calendar</li>
-            </ul>
+        <div className="max-w-md w-full bg-white rounded-2xl border border-gray-100 p-8 shadow-xl space-y-6">
+          <div className="text-center space-y-2">
+            <div className="inline-flex p-3 rounded-full bg-rose-50 text-rose-500">
+              <Heart className="w-8 h-8 fill-rose-500" />
+            </div>
+            <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">Wedding Planner</h1>
+            <p className="text-xs text-gray-400">Kelola Rencana Pernikahan Lintas Perangkat Secara Real-time & Aman</p>
           </div>
 
-          <div className="space-y-3">
-            {/* Standard GSI style button */}
+          {/* Tab Selector */}
+          <div className="flex border-b border-gray-100 pb-1">
             <button
-              onClick={handleGoogleLogin}
-              className="w-full flex items-center justify-center gap-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 font-bold py-3 px-4 rounded-xl transition shadow-sm text-sm"
+              onClick={() => { setAuthTab("login"); setAuthError(""); }}
+              className={`flex-1 pb-2.5 text-xs font-bold transition border-b-2 ${
+                authTab === "login" 
+                  ? "border-rose-500 text-rose-600 font-extrabold" 
+                  : "border-transparent text-gray-400 hover:text-gray-600"
+              }`}
             >
-              <svg className="w-5 h-5" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.85z" />
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.85c.87-2.6 3.3-4.53 6.16-4.53z" />
-              </svg>
-              Masuk dengan Akun Google
+              Masuk Rencana
             </button>
-
             <button
-              onClick={handleDemoLogin}
-              className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 px-4 rounded-xl transition text-xs"
+              onClick={() => { setAuthTab("register"); setAuthError(""); }}
+              className={`flex-1 pb-2.5 text-xs font-bold transition border-b-2 ${
+                authTab === "register" 
+                  ? "border-rose-500 text-rose-600 font-extrabold" 
+                  : "border-transparent text-gray-400 hover:text-gray-600"
+              }`}
             >
-              Coba Mode Tamu (Tanpa Login)
+              Buat Rencana Baru
             </button>
           </div>
+
+          {authError && (
+            <div className="bg-rose-50 border border-rose-100 p-3 rounded-xl text-center text-xs text-rose-600 font-medium">
+              ⚠️ {authError}
+            </div>
+          )}
+
+          {dbConfigError && (
+            <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl text-xs text-amber-800 space-y-1">
+              <div className="font-bold flex items-center gap-1.5 text-amber-900">
+                ⚠️ Koneksi Cloud Belum Siap
+              </div>
+              <p className="leading-relaxed">
+                Database cloud Firestore belum diaktifkan atau tidak ditemukan pada proyek Firebase Anda. Aplikasi secara otomatis berjalan dalam <strong>Mode Offline (Lokal)</strong> agar Anda tetap dapat menggunakannya dengan lancar.
+              </p>
+              <div className="pt-1.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab("login");
+                    setAuthError("");
+                    setLoginPin("123456");
+                    handleLoginWedding("123456");
+                  }}
+                  className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-[10px] transition"
+                >
+                  Gunakan Mode Demo Offline
+                </button>
+              </div>
+            </div>
+          )}
+
+          {authTab === "login" ? (
+            <div className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleLoginWedding(loginPin);
+                }}
+                className="space-y-4"
+              >
+                <div>
+                  <label className="block text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">PIN Akses (6 Digit)</label>
+                  <input
+                    type="password"
+                    pattern="\d*"
+                    maxLength={6}
+                    required
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white text-gray-800 text-center tracking-widest focus:outline-none focus:border-rose-400"
+                    placeholder="******"
+                    value={loginPin}
+                    onChange={(e) => setLoginPin(e.target.value)}
+                  />
+                  <span className="block text-[10px] text-gray-400 mt-1">Masukkan PIN Admin Utama atau PIN Hak Akses Kolaborasi Anda.</span>
+                </div>
+ 
+                <div className="flex items-center justify-between pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      id="offlineModeCheckbox"
+                      checked={useOfflineMode}
+                      onChange={(e) => setUseOfflineMode(e.target.checked)}
+                      className="rounded border-gray-300 text-rose-500 focus:ring-rose-400 w-3.5 h-3.5 accent-rose-500 cursor-pointer"
+                    />
+                    <span className="text-[11px] text-gray-500 font-medium">Bekerja Offline (Gunakan Cache Lokal)</span>
+                  </label>
+                </div>
+ 
+                <button
+                  type="submit"
+                  className="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-2.5 px-4 rounded-xl transition text-xs shadow-md shadow-rose-200 mt-2"
+                >
+                  Masuk ke Dashboard Cloud
+                </button>
+              </form>
+ 
+              {/* Demo Account Box */}
+              <div className="border border-dashed border-rose-200 bg-rose-50/50 rounded-2xl p-4 space-y-2.5 text-center animate-fadeIn">
+                <div>
+                  <h4 className="text-xs font-bold text-rose-800">✨ Coba Akun Demo Pernikahan</h4>
+                  <p className="text-[10px] text-gray-500">Gunakan PIN demo instan untuk melihat dashboard & fitur terisi.</p>
+                </div>
+                <div className="text-[10px] text-rose-950 font-mono flex justify-center gap-4">
+                  <span>PIN Demo: <strong className="text-rose-600 font-bold">123456</strong></span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginPin("123456");
+                    handleLoginWedding("123456");
+                  }}
+                  className="bg-white border border-rose-200 text-rose-600 hover:bg-rose-500 hover:text-white transition rounded-xl px-4 py-1.5 text-[11px] font-bold shadow-2xs w-full"
+                >
+                  🚀 Masuk Instan Akun Demo
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleCreateWedding(
+                  registerId,
+                  registerPin,
+                  registerOwnerName,
+                  registerPartnerName,
+                  registerWeddingDate,
+                  registerBudget
+                );
+              }}
+              className="space-y-4 max-h-[380px] overflow-y-auto pr-1"
+            >
+              <div>
+                <label className="block text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">ID Pernikahan Unik (Hanya huruf/angka)</label>
+                <input
+                  type="text"
+                  required
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white text-gray-800 focus:outline-none focus:border-rose-400"
+                  placeholder="Contoh: roniindah"
+                  value={registerId}
+                  onChange={(e) => setRegisterId(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">PIN (6 Digit)</label>
+                <input
+                  type="password"
+                  pattern="\d*"
+                  maxLength={6}
+                  required
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white text-gray-800 text-center tracking-widest focus:outline-none focus:border-rose-400"
+                  placeholder="******"
+                  value={registerPin}
+                  onChange={(e) => setRegisterPin(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 border-t border-gray-50 pt-3">
+                <div>
+                  <label className="block text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">Nama Mempelai Pria</label>
+                  <input
+                    type="text"
+                    required
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white text-gray-800 focus:outline-none focus:border-rose-400"
+                    placeholder="Andi"
+                    value={registerOwnerName}
+                    onChange={(e) => setRegisterOwnerName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">Nama Mempelai Wanita</label>
+                  <input
+                    type="text"
+                    required
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white text-gray-800 focus:outline-none focus:border-rose-400"
+                    placeholder="Tias"
+                    value={registerPartnerName}
+                    onChange={(e) => setRegisterPartnerName(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">Tanggal Pernikahan</label>
+                  <input
+                    type="date"
+                    required
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white text-gray-800 focus:outline-none focus:border-rose-400"
+                    value={registerWeddingDate}
+                    onChange={(e) => setRegisterWeddingDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">Target Total Anggaran (Rp)</label>
+                  <input
+                    type="number"
+                    required
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white text-gray-800 focus:outline-none focus:border-rose-400"
+                    value={registerBudget}
+                    onChange={(e) => setRegisterBudget(Number(e.target.value))}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-2.5 px-4 rounded-xl transition text-xs shadow-md shadow-rose-200 mt-2"
+              >
+                Buat Rencana Pernikahan Cloud
+              </button>
+            </form>
+          )}
         </div>
       </div>
     );
@@ -1067,8 +1763,24 @@ export default function App() {
 
   // Logged in Main shell view
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="h-screen max-h-screen overflow-hidden bg-slate-50 flex flex-col font-sans">
       <style dangerouslySetInnerHTML={{ __html: injectThemeStyles() }} />
+
+      {/* Mode Simulasi Alert Banner */}
+      {activeRole && (
+        <div className="bg-amber-600 text-white py-2 px-4 text-center text-xs font-semibold flex items-center justify-center gap-4 shrink-0 shadow-md">
+          <span className="flex items-center gap-1.5">
+            <Eye className="w-4 h-4 animate-pulse" />
+            <span>⚠️ <strong>Mode Simulasi:</strong> Anda sedang melihat dashboard sebagai role <strong>{activeRole.name}</strong> (Hak akses terbatas).</span>
+          </span>
+          <button
+            onClick={() => setActiveRole(null)}
+            className="bg-white text-amber-700 hover:bg-amber-50 px-3 py-1 rounded-lg text-[10px] font-extrabold uppercase transition tracking-wider shadow-xs shrink-0"
+          >
+            Keluar Simulasi
+          </button>
+        </div>
+      )}
       
       {/* Real-time sync alerts banner if payment is due */}
       {unpaidInstallments.length > 0 && (
@@ -1081,23 +1793,34 @@ export default function App() {
       {/* Main navigation header */}
       <header className="bg-white border-b border-gray-100 py-4 px-6 flex items-center justify-between shrink-0 flex-wrap gap-4">
         <div className="flex items-center gap-2">
-          <div className="p-2 bg-rose-500 text-white rounded-xl">
+          <button
+            onClick={() => setIsDashboardCollapsed(!isDashboardCollapsed)}
+            className="p-1.5 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-100 border border-rose-100 transition flex items-center gap-1 shadow-2xs mr-1"
+            title={isDashboardCollapsed ? "Tampilkan Menu Kiri" : "Sembunyikan Menu Kiri"}
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+          <div className="p-2 bg-rose-500 text-white rounded-xl hidden sm:block">
             <Heart className="w-5 h-5 fill-white" />
           </div>
           <div>
-            <h1 className="font-bold text-gray-900 text-base">Wedding Planner</h1>
+            <h1 className="font-bold text-gray-900 text-base flex items-center gap-2">
+              <span className="sm:hidden text-rose-500 font-extrabold font-serif">❦</span>
+              Wedding Planner
+            </h1>
             <p className="text-[10px] text-gray-500 flex items-center gap-1 font-mono">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> Cloud Sync: {weddingId.substring(0, 12)}...
+              {user?.uid === "offline-user" ? (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-amber-500 inline-block animate-pulse"></span>
+                  <span className="text-amber-600 font-bold">Mode Offline Lokal</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> Cloud Sync: {weddingId.substring(0, 12)}...
+                </>
+              )}
             </p>
           </div>
-          <button
-            onClick={() => setIsDashboardCollapsed(!isDashboardCollapsed)}
-            className="ml-3 p-1.5 rounded-lg bg-gray-50 hover:bg-rose-50 text-gray-500 hover:text-rose-600 transition flex items-center gap-1.5 text-[11px] font-bold border border-gray-100 shadow-3xs"
-            title={isDashboardCollapsed ? "Tampilkan Dashboard" : "Sembunyikan Dashboard"}
-          >
-            {isDashboardCollapsed ? <ChevronDown className="w-4 h-4 text-rose-500 animate-pulse" /> : <ChevronUp className="w-4 h-4" />}
-            <span>{isDashboardCollapsed ? "Tampilkan Dashboard" : "Sembunyikan Dashboard"}</span>
-          </button>
         </div>
 
         {/* User profile with logout & customizable calendar */}
@@ -1181,22 +1904,54 @@ export default function App() {
         </div>
       </header>
 
-      {/* Top Wedding Progress Bar Widget */}
-      {!isDashboardCollapsed && (
-        <section className="bg-white border-b border-gray-100 py-5 px-6 shrink-0 grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
-          <div>
-            <h2 className="text-xs font-mono uppercase tracking-wider text-gray-500">Mempelai & Rencana Tanggal</h2>
-            <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-base font-bold text-gray-800">
+      {/* Main layout */}
+      <div className="flex-1 flex overflow-hidden relative">
+
+        {/* Backdrop for mobile sidebar drawer */}
+        {!isDashboardCollapsed && (
+          <div 
+            className="md:hidden fixed inset-0 bg-gray-900/40 z-40 transition-opacity"
+            onClick={() => setIsDashboardCollapsed(true)}
+          />
+        )}
+
+        {/* Sidebar Left Dashboard */}
+        <aside
+          className={`bg-white border-r border-gray-100 flex flex-col shrink-0 transition-all duration-300 z-50 md:z-30 absolute md:relative top-0 bottom-0 left-0 h-full ${
+            isDashboardCollapsed 
+              ? "-translate-x-full md:translate-x-0 md:w-0 md:hidden" 
+              : "translate-x-0 w-60 p-3.5 space-y-3.5 overflow-y-auto shadow-xl md:shadow-none"
+          }`}
+        >
+          {/* Mobile Sidebar Close Button Header */}
+          <div className="flex items-center justify-between md:hidden pb-1 border-b border-gray-100">
+            <div className="flex items-center gap-1.5">
+              <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
+              <span className="font-extrabold text-gray-800 text-[11px]">Menu Navigasi</span>
+            </div>
+            <button 
+              onClick={() => setIsDashboardCollapsed(true)}
+              className="p-1 rounded-lg hover:bg-slate-100 text-gray-400 hover:text-gray-600 transition"
+              title="Sembunyikan Menu"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* 1. Mempelai & Rencana Tanggal */}
+          <div className="bg-slate-50/60 p-3 rounded-xl border border-slate-100/80">
+            <h2 className="text-[9px] font-mono uppercase tracking-wider text-gray-400 font-bold">Mempelai & Tanggal</h2>
+            <div className="mt-0.5">
+              <span className="text-xs font-bold text-gray-800 block truncate">
                 {weddingDetails?.ownerName || "Bride"} & {weddingDetails?.partnerName || "Groom"}
               </span>
             </div>
             
             {isEditingDate ? (
-              <div className="flex items-center gap-2 mt-1">
+              <div className="flex items-center gap-1 mt-1">
                 <input 
                   type="date"
-                  className="border border-gray-300 rounded px-2 py-1 text-xs bg-white text-gray-800 focus:outline-none focus:border-rose-400"
+                  className="border border-gray-300 rounded px-1.5 py-0.5 text-[10px] bg-white text-gray-800 focus:outline-none focus:border-rose-400 w-full"
                   value={weddingDetails?.weddingDate || "2027-07-05"}
                   onChange={(e) => {
                     handleUpdateWeddingDate(e.target.value);
@@ -1205,133 +1960,116 @@ export default function App() {
                   onBlur={() => setIsEditingDate(false)}
                   autoFocus
                 />
-                <button 
-                  onClick={() => setIsEditingDate(false)}
-                  className="text-[10px] text-gray-400 hover:text-gray-600"
-                >
-                  Batal
-                </button>
               </div>
             ) : (
-              <p className="text-xs text-rose-600 font-semibold mt-1 flex items-center gap-1.5 group">
-                <span>💍 Hari Pernikahan: {formatWeddingDateAndCountdown(weddingDetails?.weddingDate)}</span>
+              <p className="text-[10px] text-rose-600 font-semibold mt-1 flex items-center justify-between group">
+                <span className="truncate">💍 {formatWeddingDateAndCountdown(weddingDetails?.weddingDate)}</span>
                 <button 
                   onClick={() => setIsEditingDate(true)}
-                  className="p-1 rounded hover:bg-rose-50 text-rose-400 hover:text-rose-600 transition"
+                  className="p-0.5 rounded hover:bg-rose-50 text-rose-400 hover:text-rose-600 transition shrink-0"
                   title="Ubah Tanggal Pernikahan"
                 >
-                  <Pencil className="w-3.5 h-3.5" />
+                  <Pencil className="w-2.5 h-2.5" />
                 </button>
               </p>
             )}
           </div>
 
-          <div>
-            <h2 className="text-xs font-mono uppercase tracking-wider text-gray-500">Progress Penyerapan Anggaran</h2>
-            <div className="mt-1 flex justify-between items-baseline">
-              <span className="text-sm font-bold text-gray-800">
+          {/* 2. Progress Penyerapan Anggaran */}
+          <div className="bg-slate-50/60 p-3 rounded-xl border border-slate-100/80">
+            <h2 className="text-[9px] font-mono uppercase tracking-wider text-gray-400 font-bold">Progress Anggaran</h2>
+            <div className="mt-0.5 flex justify-between items-baseline">
+              <span className="text-[10px] font-bold text-gray-800">
                 {new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(spentAmount)}
               </span>
-              <span className="text-xs text-gray-400">Limit: {new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(totalBudget)}</span>
+              <span className="text-[8px] text-gray-400">Lim: {new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(totalBudget)}</span>
             </div>
-            <div className="w-full bg-gray-100 h-2 rounded-full mt-1.5 overflow-hidden">
+            <div className="w-full bg-gray-200/60 h-1 rounded-full mt-1.5 overflow-hidden">
               <div 
                 style={{ width: `${Math.min(100, (spentAmount / (totalBudget || 1)) * 100)}%` }}
                 className={`h-full rounded-full ${spentAmount > totalBudget ? "bg-rose-600" : "bg-rose-500"}`}
               />
             </div>
+            <p className="text-[8px] text-gray-400 mt-1">Terpakai {Math.round((spentAmount / (totalBudget || 1)) * 100)}% dari limit.</p>
           </div>
 
-          <div className="bg-rose-50/40 p-3 rounded-xl border border-rose-100 flex items-center gap-3">
-            <Sparkles className="w-8 h-8 text-rose-500 shrink-0" />
+          {/* 3. Tips Perencanaan Minggu Ini */}
+          <div className="bg-rose-50/30 p-2.5 rounded-xl border border-rose-100/50 flex items-start gap-2">
+            <Sparkles className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs font-bold text-rose-800">Tips Perencanaan Minggu Ini</p>
-              <p className="text-[10px] text-gray-600 mt-0.5">"Lengkapi berkas N1 KUA dan selesaikan review komparasi vendor katering sebelum akhir bulan."</p>
+              <p className="text-[9px] font-bold text-rose-800">Tips Perencanaan</p>
+              <p className="text-[9px] text-gray-500 mt-0.5 leading-tight">"Lengkapi berkas N1 KUA dan selesaikan review komparasi vendor katering sebelum akhir bulan."</p>
             </div>
           </div>
-        </section>
-      )}
 
-      {/* Collapsible Top Menu Perencanaan & Theme Setup */}
-      {!isDashboardCollapsed && (
-        <section className="bg-white border-b border-gray-100 py-3 px-6 shrink-0 shadow-sm">
-          <div className="max-w-7xl mx-auto flex flex-col gap-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <button 
-                onClick={() => {
-                  setIsMenuExpanded(!isMenuExpanded);
-                  if (isThemeSetupOpen) setIsThemeSetupOpen(false);
-                }}
-                className="flex items-center gap-2 text-left focus:outline-none hover:bg-slate-50/50 p-1 rounded-lg transition"
-              >
-                <span className="w-1.5 h-4 bg-rose-500 rounded-full"></span>
-                <h2 className="text-xs font-mono uppercase tracking-wider text-gray-500 font-bold">MENU PERENCANAAN</h2>
-                <div className="flex items-center gap-1.5 text-xs text-rose-500 font-semibold ml-2">
-                  {isMenuExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </div>
-              </button>
-
-              {/* Coolors.co-style Theme Setup Button */}
-              <button
-                onClick={() => {
-                  setIsThemeSetupOpen(!isThemeSetupOpen);
-                  if (isMenuExpanded) setIsMenuExpanded(false);
-                }}
-                className="flex items-center gap-1.5 bg-slate-50 hover:bg-rose-50/40 text-gray-600 hover:text-rose-600 border border-slate-100 hover:border-rose-100 rounded-lg px-3 py-1.5 text-xs font-semibold transition self-start sm:self-auto"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-rose-500 animate-pulse" />
-                <span>Setup Warna Tema Website</span>
-                {isThemeSetupOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-
-            {isMenuExpanded && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2 animate-fadeIn pt-1">
-                {TABS.map(tab => {
-                  const Icon = tab.icon;
-                  const isUnreadNotif = tab.id === "notifications" && notifications.filter(n => !n.read).length > 0;
-                  return (
-                    <button
-                      key={tab.id}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
-                        activeTab === tab.id 
-                          ? "bg-rose-500 text-white shadow-sm shadow-rose-200" 
-                          : "text-gray-600 bg-slate-50/60 border border-slate-100 hover:bg-rose-50/40 hover:text-rose-600 hover:border-rose-100"
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
+          {/* 4. MENU PERENCANAAN List */}
+          <div className="space-y-1">
+            <h2 className="text-[9px] font-mono uppercase tracking-wider text-gray-400 font-bold mb-1 px-1">MENU PERENCANAAN</h2>
+            <div className="flex flex-col gap-0.5">
+              {TABS.filter(tab => getTabPermission(tab.id) !== "none").map(tab => {
+                const Icon = tab.icon;
+                const isUnreadNotif = tab.id === "notifications" && notifications.filter(n => !n.read).length > 0;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      if (window.innerWidth < 768) {
+                        setIsDashboardCollapsed(true);
+                      }
+                    }}
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition w-full ${
+                      isActive 
+                        ? "bg-rose-500 text-white shadow-sm" 
+                        : "text-gray-600 hover:bg-rose-50/40 hover:text-rose-600"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{tab.label}</span>
-                      {isUnreadNotif && (
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${activeTab === tab.id ? "bg-white" : "bg-rose-500 animate-pulse"}`} />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                    </div>
+                    {isUnreadNotif && (
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? "bg-white" : "bg-rose-500 animate-pulse"}`} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 5. Setup Warna Tema Website */}
+          <div className="pt-3 border-t border-gray-100">
+            <button
+              onClick={() => {
+                setIsThemeSetupOpen(!isThemeSetupOpen);
+              }}
+              className="w-full flex items-center justify-between bg-slate-50 hover:bg-rose-50/40 text-gray-600 hover:text-rose-600 border border-slate-100 hover:border-rose-100 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition"
+            >
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="w-3 text-rose-500 animate-pulse" />
+                <span>Setup Warna Tema</span>
+              </span>
+              {isThemeSetupOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
 
             {isThemeSetupOpen && (
-              <div className="bg-slate-50/60 border border-slate-100 p-4 rounded-2xl animate-fadeIn space-y-4 pt-1">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div>
-                    <h3 className="text-xs font-bold text-gray-800">Palet Warna Estetik (Gaya Coolors.co)</h3>
-                    <p className="text-[10px] text-gray-400">Pilih palet harmonis di bawah untuk mengubah seluruh warna tema website secara instan.</p>
-                  </div>
+              <div className="mt-1.5 bg-slate-50/60 border border-slate-100 p-2 rounded-lg animate-fadeIn space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] text-gray-400">Pilih palet:</span>
                   <button
                     onClick={() => {
                       const randomIdx = Math.floor(Math.random() * PALETTES.length);
                       setActivePalette(PALETTES[randomIdx]);
                       localStorage.setItem("wedding_theme_palette", JSON.stringify(PALETTES[randomIdx]));
                     }}
-                    className="bg-white border border-gray-200 hover:border-rose-300 hover:text-rose-500 text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1 shadow-sm"
+                    className="text-[8px] font-bold text-rose-500 hover:underline"
                   >
-                    🎲 Palet Acak (Random)
+                    🎲 Acak
                   </button>
                 </div>
 
-                {/* Grid of Curated Palettes */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
                   {PALETTES.map(p => {
                     const isSelected = activePalette.name === p.name;
                     return (
@@ -1341,29 +2079,14 @@ export default function App() {
                           setActivePalette(p);
                           localStorage.setItem("wedding_theme_palette", JSON.stringify(p));
                         }}
-                        className={`p-3 rounded-xl bg-white border text-left flex flex-col justify-between gap-2.5 transition group ${
-                          isSelected 
-                            ? "border-rose-500 ring-2 ring-rose-200" 
-                            : "border-gray-100 hover:border-rose-200"
+                        className={`w-full p-1.5 rounded-md bg-white border text-left flex flex-col gap-0.5 transition ${
+                          isSelected ? "border-rose-400 ring-1 ring-rose-50" : "border-gray-100 hover:border-rose-50"
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full">
-                          <span className="text-[11px] font-bold text-gray-800 group-hover:text-rose-500 transition">{p.name}</span>
-                          {isSelected && (
-                            <span className="bg-rose-500 text-white text-[8px] font-extrabold px-1.5 py-0.5 rounded-full">AKTIF</span>
-                          )}
-                        </div>
-                        
-                        {/* Coolors-style color bands */}
-                        <div className="flex h-6 w-full rounded-lg overflow-hidden border border-gray-100/30">
-                          {/* Render key color bands from palette */}
+                        <span className="text-[8px] font-bold text-gray-700 block truncate">{p.name}</span>
+                        <div className="flex h-1.5 w-full rounded overflow-hidden">
                           {[p.colors[1], p.colors[3], p.colors[5], p.colors[7], p.colors[9]].map((color, cidx) => (
-                            <div 
-                              key={cidx} 
-                              style={{ backgroundColor: color }} 
-                              className="flex-1 hover:scale-105 transition"
-                              title={color}
-                            />
+                            <div key={cidx} style={{ backgroundColor: color }} className="flex-1" />
                           ))}
                         </div>
                       </button>
@@ -1373,24 +2096,18 @@ export default function App() {
               </div>
             )}
           </div>
-        </section>
-      )}
-
-
-
-      {/* Main layout */}
-      <div className="flex-1 flex overflow-hidden">
+        </aside>
 
         {/* Mobile bottom navigation fallback */}
-        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 grid grid-cols-7 py-2 shrink-0 shadow-lg">
-          {TABS.map(tab => {
+        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 flex justify-around py-2 shrink-0 shadow-lg">
+          {TABS.filter(tab => getTabPermission(tab.id) !== "none").map(tab => {
             const Icon = tab.icon;
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex flex-col items-center justify-center text-[9px] font-medium transition ${
-                  activeTab === tab.id ? "text-rose-500" : "text-gray-400"
+                className={`flex flex-col items-center justify-center text-[9px] font-medium transition flex-1 py-1 ${
+                  activeTab === tab.id ? "text-rose-500 font-semibold" : "text-gray-400"
                 }`}
               >
                 <Icon className="w-4 h-4 mb-0.5" />
@@ -1408,30 +2125,63 @@ export default function App() {
               totalBudget={totalBudget}
               onUpdateBudgetItems={handleUpdateBudgetItems}
               onUpdateTotalBudget={handleUpdateTotalBudget}
+              weddingDate={weddingDetails?.weddingDate}
+              weddingDetails={weddingDetails}
+              permission={getTabPermission("dashboard")}
             />
           )}
 
           {activeTab === "vendors" && (
-            <VendorComparison
-              vendors={vendors}
-              onUpdateVendors={handleUpdateVendors}
-              onSyncToGoogleCalendar={syncToGoogleCalendar}
-              isCalendarAuthenticated={!!googleAccessToken}
-              onAuthenticateCalendar={handleGoogleLogin}
-            />
+            <div className={getTabPermission("vendors") === "view" ? "pointer-events-none opacity-90 select-none relative" : ""}>
+              {getTabPermission("vendors") === "view" && (
+                <div className="absolute inset-0 bg-gray-500/5 z-40 pointer-events-auto cursor-not-allowed" title="Mode Baca Saja" />
+              )}
+              {getTabPermission("vendors") === "view" && (
+                <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl flex items-center gap-2 mb-4 pointer-events-auto">
+                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold">Akses Terbatas: Mode Baca Saja</p>
+                    <p className="text-[10px] opacity-90">Anda memiliki izin untuk melihat, namun tidak dapat mengedit atau mengubah data vendor.</p>
+                  </div>
+                </div>
+              )}
+              <VendorComparison
+                vendors={vendors}
+                onUpdateVendors={handleUpdateVendors}
+                onSyncToGoogleCalendar={syncToGoogleCalendar}
+                isCalendarAuthenticated={!!googleAccessToken}
+                onAuthenticateCalendar={handleGoogleLogin}
+              />
+            </div>
           )}
 
           {activeTab === "selected_vendors" && (
-            <SelectedVendors
-              vendors={vendors}
-              onUpdateVendors={handleUpdateVendors}
-            />
+            <div className={getTabPermission("vendors") === "view" ? "pointer-events-none opacity-90 select-none relative" : ""}>
+              {getTabPermission("vendors") === "view" && (
+                <div className="absolute inset-0 bg-gray-500/5 z-40 pointer-events-auto cursor-not-allowed" title="Mode Baca Saja" />
+              )}
+              {getTabPermission("vendors") === "view" && (
+                <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl flex items-center gap-2 mb-4 pointer-events-auto">
+                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold">Akses Terbatas: Mode Baca Saja</p>
+                    <p className="text-[10px] opacity-90">Anda memiliki izin untuk melihat, namun tidak dapat mengedit atau mengubah data vendor terpilih.</p>
+                  </div>
+                </div>
+              )}
+              <SelectedVendors
+                vendors={vendors}
+                onUpdateVendors={handleUpdateVendors}
+                weddingDetails={weddingDetails}
+              />
+            </div>
           )}
 
           {activeTab === "guests" && (
             <GuestList
               guests={guests}
               onUpdateGuests={handleUpdateGuests}
+              permission={getTabPermission("guests")}
             />
           )}
 
@@ -1439,6 +2189,7 @@ export default function App() {
             <KUADocuments
               documents={kuaDocs}
               onUpdateDocuments={handleUpdateDocuments}
+              permission={getTabPermission("kua")}
             />
           )}
 
@@ -1451,6 +2202,11 @@ export default function App() {
               onUpdatePartnerEmail={handleUpdatePartnerEmail}
               onJoinWeddingId={handleJoinWeddingId}
               onCreateNewWedding={handleCreateNewWedding}
+              roles={weddingDetails?.roles || []}
+              onUpdateRoles={handleUpdateRoles}
+              userRole={activeRole ? activeRole.name : "Mempelai Utama (Admin)"}
+              permission={getTabPermission("collaboration")}
+              onPreviewRole={setActiveRole}
             />
           )}
 

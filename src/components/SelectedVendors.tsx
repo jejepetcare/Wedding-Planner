@@ -12,13 +12,16 @@ import {
   ChevronUp,
   Camera,
   Eye,
-  X
+  X,
+  FileDown
 } from "lucide-react";
+import { jsPDF } from "jspdf";
 import { Vendor } from "../types";
 
 interface SelectedVendorsProps {
   vendors: Vendor[];
   onUpdateVendors: (vendors: Vendor[]) => void;
+  weddingDetails?: any;
 }
 
 const DEFAULT_TASKS = [
@@ -30,9 +33,26 @@ const DEFAULT_TASKS = [
   "Koordinasi di hari-H"
 ];
 
-export default function SelectedVendors({ vendors, onUpdateVendors }: SelectedVendorsProps) {
+export default function SelectedVendors({ vendors, onUpdateVendors, weddingDetails }: SelectedVendorsProps) {
   const [expandedVendorId, setExpandedVendorId] = useState<string | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [editingMapVendorId, setEditingMapVendorId] = useState<string | null>(null);
+  const [tempLocationName, setTempLocationName] = useState("");
+
+  const handleSaveLocation = (vendorId: string) => {
+    const updated = vendors.map(v => {
+      if (v.id === vendorId) {
+        return {
+          ...v,
+          mapLocationName: tempLocationName
+        };
+      }
+      return v;
+    });
+    onUpdateVendors(updated);
+    setEditingMapVendorId(null);
+    setTempLocationName("");
+  };
 
   // Filter vendors that are marked as chosen
   const chosenVendors = vendors.filter(v => v.isChosen);
@@ -81,18 +101,404 @@ export default function SelectedVendors({ vendors, onUpdateVendors }: SelectedVe
   const totalOutstanding = totalContractValue - totalPaidAmount;
   const progressPercent = totalContractValue > 0 ? Math.round((totalPaidAmount / totalContractValue) * 100) : 0;
 
+  // Custom polished PDF generation
+  const handleExportPDF = () => {
+    const doc = new jsPDF("p", "mm", "a4");
+    
+    // Page dimensions
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const margin = 15;
+    const contentWidth = pageWidth - (margin * 2); // 180mm
+    
+    let y = 22;
+    let pageNum = 1;
+    
+    // Helper to check page overflow and add new page
+    const checkOverflow = (heightNeeded: number) => {
+      if (y + heightNeeded > 265) {
+        doc.addPage();
+        pageNum++;
+        y = 25;
+        // draw decorative line at top
+        doc.setFillColor(244, 63, 94); // rose-500
+        doc.rect(0, 0, pageWidth, 4, "F");
+        return true;
+      }
+      return false;
+    };
+
+    // Draw top decorative line on page 1
+    doc.setFillColor(244, 63, 94); // rose-500
+    doc.rect(0, 0, pageWidth, 4, "F");
+
+    // Header Title
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(22);
+    doc.setTextColor(225, 29, 72); // rose-600
+    doc.text("LAPORAN VENDOR TERPILIH", margin, y);
+    y += 8;
+
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(75, 85, 99); // gray-600
+    doc.text("Rencana Pernikahan Kita - Perencana Pernikahan Modern", margin, y);
+    
+    // Draw thin line divider
+    y += 5;
+    doc.setDrawColor(229, 231, 235); // border gray
+    doc.setLineWidth(0.5);
+    doc.line(margin, y, margin + contentWidth, y);
+    y += 8;
+
+    // Wedding Info & Date Panel
+    doc.setFillColor(254, 242, 242); // rose-50
+    doc.rect(margin, y, contentWidth, 24, "F");
+    doc.setDrawColor(251, 207, 232); // pink-200
+    doc.rect(margin, y, contentWidth, 24, "S");
+
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(225, 29, 72); // rose-600
+    
+    const brideName = weddingDetails?.ownerName || "Mempelai Wanita";
+    const groomName = weddingDetails?.partnerName || "Mempelai Pria";
+    const coupleText = `${brideName} & ${groomName}`;
+    
+    doc.text(`Pasangan Pernikahan:`, margin + 5, y + 6);
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(31, 41, 55); // gray-900
+    doc.text(coupleText, margin + 5, y + 11);
+
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(225, 29, 72); // rose-600
+    doc.text(`Tanggal Pernikahan:`, margin + 95, y + 6);
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(31, 41, 55);
+    
+    const weddingDateRaw = weddingDetails?.weddingDate || "Belum ditentukan";
+    let formattedWeddingDate = weddingDateRaw;
+    try {
+      if (weddingDateRaw && weddingDateRaw !== "Belum ditentukan") {
+        const d = new Date(weddingDateRaw);
+        formattedWeddingDate = d.toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "long",
+          year: "numeric"
+        });
+      }
+    } catch(e) {}
+    
+    doc.text(formattedWeddingDate, margin + 95, y + 11);
+
+    // Generation timestamp
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(107, 114, 128); // gray-500
+    const printDate = new Date().toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    }) + " WIB";
+    doc.text(`Unduh Laporan: ${printDate}`, margin + 5, y + 20);
+    
+    y += 32;
+
+    // Visual Financial Metrics Cards (3-Column layout)
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(31, 41, 55); // gray-900
+    doc.text("Ringkasan Anggaran & Keuangan", margin, y);
+    y += 6;
+
+    const cardWidth = (contentWidth - 8) / 3; // ~57mm each
+    
+    // Card 1: Total Kontrak
+    doc.setFillColor(240, 253, 244); // green-50
+    doc.setDrawColor(187, 247, 208); // green-200
+    doc.rect(margin, y, cardWidth, 20, "DF");
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(22, 101, 52); // green-800
+    doc.text("TOTAL NILAI KONTRAK", margin + 4, y + 6);
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text(formatRupiah(totalContractValue), margin + 4, y + 14);
+
+    // Card 2: Telah Dibayar
+    doc.setFillColor(239, 246, 255); // blue-50
+    doc.setDrawColor(191, 219, 254); // blue-200
+    doc.rect(margin + cardWidth + 4, y, cardWidth, 20, "DF");
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(30, 64, 175); // blue-800
+    doc.text("TELAH TERBAYAR", margin + cardWidth + 8, y + 6);
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text(formatRupiah(totalPaidAmount), margin + cardWidth + 8, y + 14);
+
+    // Card 3: Sisa Tagihan
+    doc.setFillColor(254, 242, 242); // red-50
+    doc.setDrawColor(254, 202, 202); // red-200
+    doc.rect(margin + (cardWidth * 2) + 8, y, cardWidth, 20, "DF");
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(153, 27, 27); // red-800
+    doc.text("SISA TAGIHAN", margin + (cardWidth * 2) + 12, y + 6);
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text(formatRupiah(totalOutstanding), margin + (cardWidth * 2) + 12, y + 14);
+
+    y += 26;
+
+    // Progress bar representation
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(55, 65, 81);
+    doc.text(`Progres Keuangan Keseluruhan: ${progressPercent}% Lunas`, margin, y);
+    y += 3;
+    
+    // Draw outer progress bar
+    doc.setFillColor(243, 244, 246); // gray-100
+    doc.rect(margin, y, contentWidth, 3.5, "F");
+    
+    // Draw filled portion
+    if (progressPercent > 0) {
+      doc.setFillColor(16, 185, 129); // emerald-500
+      doc.rect(margin, y, (contentWidth * progressPercent) / 100, 3.5, "F");
+    }
+    
+    y += 12;
+
+    // Selected Vendors Section
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(31, 41, 55);
+    doc.text(`Daftar Detail Vendor Terpilih (${chosenVendors.length})`, margin, y);
+    
+    y += 7;
+
+    // Render individual vendors
+    chosenVendors.forEach((vendor, index) => {
+      // Check page overflow
+      checkOverflow(62);
+
+      // Draw vendor accent container card
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(229, 231, 235);
+      doc.rect(margin, y, contentWidth, 54, "S");
+      
+      // Draw left border colored accent to make it look highly designed
+      doc.setFillColor(225, 29, 72); // Rose-600
+      doc.rect(margin, y, 2.5, 54, "F");
+
+      // Category Tag
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setFillColor(254, 242, 242); // rose-50
+      doc.rect(margin + 5, y + 4, 30, 4.5, "F");
+      doc.setTextColor(225, 29, 72); // rose-600
+      doc.text(vendor.category.toUpperCase(), margin + 7, y + 7.5);
+
+      // Name
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(17, 24, 39); // gray-900
+      doc.text(vendor.name, margin + 5, y + 14);
+
+      // Contact Info
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(107, 114, 128); // gray-500
+      let contactLine = "";
+      if (vendor.contactPerson) contactLine += `CP: ${vendor.contactPerson}  |  `;
+      contactLine += `Telp: ${vendor.contact || "-"}`;
+      doc.text(contactLine, margin + 5, y + 19);
+
+      // Status Vendor
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(107, 114, 128);
+      doc.text(`Status Layanan: `, margin + 5, y + 23.5);
+      doc.setFont("Helvetica", "bold");
+      doc.setTextColor(16, 185, 129); // emerald-500
+      doc.text(vendor.status, margin + 29, y + 23.5);
+
+      // Financial box
+      const boxX = margin + 105;
+      const boxY = y + 4;
+      const boxWidth = 70;
+      doc.setFillColor(249, 250, 251); // gray-50
+      doc.setDrawColor(243, 244, 246); // gray-100
+      doc.rect(boxX, boxY, boxWidth, 21, "DF");
+
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(75, 85, 99);
+      doc.text("Nilai Kontrak:", boxX + 4, boxY + 5);
+      doc.setFont("Helvetica", "bold");
+      doc.setTextColor(31, 41, 55);
+      doc.text(formatRupiah(vendor.price), boxX + 32, boxY + 5);
+
+      const paid = calculatePaid(vendor);
+      const remaining = Math.max(0, vendor.price - paid);
+
+      doc.setFont("Helvetica", "normal");
+      doc.setTextColor(75, 85, 99);
+      doc.text("Telah Dibayar:", boxX + 4, boxY + 10);
+      doc.setFont("Helvetica", "bold");
+      doc.setTextColor(37, 99, 235); // blue-600
+      doc.text(formatRupiah(paid), boxX + 32, boxY + 10);
+
+      doc.setFont("Helvetica", "normal");
+      doc.setTextColor(75, 85, 99);
+      doc.text("Sisa Tagihan:", boxX + 4, boxY + 15);
+      doc.setFont("Helvetica", "bold");
+      doc.setTextColor(225, 29, 72); // rose-600
+      doc.text(formatRupiah(remaining), boxX + 32, boxY + 15);
+
+      // Progress bar for this vendor
+      const vendProgress = vendor.price > 0 ? Math.round((paid / vendor.price) * 100) : 0;
+      doc.setFillColor(229, 231, 235);
+      doc.rect(boxX + 4, boxY + 18, boxWidth - 8, 1.5, "F");
+      doc.setFillColor(16, 185, 129);
+      doc.rect(boxX + 4, boxY + 18, ((boxWidth - 8) * vendProgress) / 100, 1.5, "F");
+
+      // Checklist summary header
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(55, 65, 81);
+      
+      const finishedTasksCount = (vendor.todoChecklist || []).length;
+      doc.text(`Progres Checklist Tugas (${finishedTasksCount} dari ${DEFAULT_TASKS.length} selesai):`, margin + 5, y + 29.5);
+
+      // Render 2 columns of tasks
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(7.5);
+      
+      let taskY = y + 34;
+      DEFAULT_TASKS.forEach((task, tIdx) => {
+        const isCompleted = (vendor.todoChecklist || []).includes(task);
+        const colOffset = tIdx % 2 === 0 ? 0 : 90;
+        const rowOffset = Math.floor(tIdx / 2) * 4.5;
+        
+        doc.setDrawColor(156, 163, 175);
+        doc.setFillColor(isCompleted ? 240 : 255, isCompleted ? 253 : 255, isCompleted ? 244 : 255);
+        doc.rect(margin + 5 + colOffset, taskY + rowOffset - 2, 2.5, 2.5, "DF");
+        
+        if (isCompleted) {
+          doc.setFont("Helvetica", "bold");
+          doc.setTextColor(16, 185, 129);
+          doc.text("v", margin + 5.7 + colOffset, taskY + rowOffset - 0.2);
+          
+          doc.setFont("Helvetica", "normal");
+          doc.setTextColor(107, 114, 128);
+          doc.text(task, margin + 9 + colOffset, taskY + rowOffset);
+        } else {
+          doc.setFont("Helvetica", "normal");
+          doc.setTextColor(55, 65, 81);
+          doc.text(task, margin + 9 + colOffset, taskY + rowOffset);
+        }
+      });
+
+      // Location details or notes
+      if (vendor.mapLocationName) {
+        doc.setFont("Helvetica", "bold");
+        doc.setFontSize(7.5);
+        doc.setTextColor(107, 114, 128);
+        doc.text(`Alamat Lokasi: `, margin + 5, y + 49.5);
+        doc.setFont("Helvetica", "normal");
+        doc.setTextColor(31, 41, 55);
+        doc.text(vendor.mapLocationName, margin + 25, y + 49.5);
+      } else if (vendor.notes) {
+        doc.setFont("Helvetica", "bold");
+        doc.setFontSize(7.5);
+        doc.setTextColor(107, 114, 128);
+        doc.text(`Catatan: `, margin + 5, y + 49.5);
+        doc.setFont("Helvetica", "normal");
+        doc.setTextColor(55, 65, 81);
+        
+        const wrappedNotes = doc.splitTextToSize(vendor.notes, 160);
+        doc.text(wrappedNotes[0] || "", margin + 17, y + 49.5);
+      }
+
+      y += 62;
+    });
+
+    // Signatures/remarks
+    checkOverflow(35);
+    
+    y += 5;
+    doc.setDrawColor(229, 231, 235);
+    doc.line(margin, y, margin + contentWidth, y);
+    y += 6;
+
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(107, 114, 128);
+    doc.text("Catatan & Ketentuan Umum Laporan:", margin, y);
+    y += 4.5;
+    
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(128, 128, 128);
+    doc.text("1. Laporan ini dicetak secara digital dan sah sebagai ringkasan kesepakatan internal kepanitiaan pernikahan.", margin, y);
+    y += 4;
+    doc.text("2. Seluruh progres keuangan bersumber langsung dari buku kas real-time di sistem Rencana Pernikahan Kita.", margin, y);
+    y += 4;
+    doc.text("3. Harap lakukan konfirmasi serta koordinasi berkala dengan para vendor terpilih untuk detail final pelaksanaan.", margin, y);
+    
+    // Page count decorations to all pages retrospectively
+    for (let i = 1; i <= pageNum; i++) {
+      doc.setPage(i);
+      
+      // Top accent bar
+      doc.setFillColor(244, 63, 94); // rose-500
+      doc.rect(0, 0, pageWidth, 4, "F");
+
+      // Footer
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(156, 163, 175);
+      doc.text("Rencana Pernikahan Kita - Laporan Resmi Vendor Terpilih", margin, pageHeight - 10);
+      doc.text(`Halaman ${i} dari ${pageNum}`, pageWidth - margin, pageHeight - 10, { align: "right" });
+    }
+
+    const filename = `Laporan_Vendor_Pernikahan_${brideName}_${groomName}.pdf`.replace(/\s+/g, "_");
+    doc.save(filename);
+  };
+
   return (
     <div id="selected-vendors-section" className="space-y-6 animate-fadeIn">
       {/* Visual Header */}
       <div className="bg-gradient-to-tr from-emerald-50 to-teal-50/20 border border-emerald-100 p-6 rounded-2xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-1">
-          <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-            <Award className="w-5 h-5 text-emerald-600" />
-            Grup Vendor Terpilih
-          </h2>
-          <p className="text-xs text-gray-500">
-            Halaman khusus untuk mengelompokkan dan memantau progres pelaksanaan tugas dari vendor yang telah Anda setujui.
-          </p>
+        <div className="space-y-2.5">
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+              <Award className="w-5 h-5 text-emerald-600" />
+              Grup Vendor Terpilih
+            </h2>
+            <p className="text-xs text-gray-500">
+              Halaman khusus untuk mengelompokkan dan memantau progres pelaksanaan tugas dari vendor yang telah Anda setujui.
+            </p>
+          </div>
+          {chosenVendors.length > 0 && (
+            <button
+              onClick={handleExportPDF}
+              className="bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+            >
+              <FileDown className="w-4 h-4" />
+              Ekspor Laporan PDF
+            </button>
+          )}
         </div>
 
         {/* Quick overall numbers */}
@@ -368,6 +774,83 @@ export default function SelectedVendors({ vendors, onUpdateVendors }: SelectedVe
                             <p className="text-xs text-gray-600 italic">"{vendor.notes}"</p>
                           </div>
                         )}
+
+                        {/* Lokasi Google Maps Integrasi */}
+                        <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-2xs space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-mono uppercase text-gray-400 block font-bold flex items-center gap-1">
+                              📍 Lokasi Kantor / Venue Vendor
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingMapVendorId(editingMapVendorId === vendor.id ? null : vendor.id);
+                                setTempLocationName(vendor.mapLocationName || vendor.name);
+                              }}
+                              className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline"
+                            >
+                              {editingMapVendorId === vendor.id ? "Selesai" : (vendor.mapLocationName ? "Ubah Lokasi" : "Set Lokasi Gedung/Kantor")}
+                            </button>
+                          </div>
+
+                          {editingMapVendorId === vendor.id ? (
+                            <div className="space-y-2 animate-fadeIn">
+                              <label className="block text-[10px] font-medium text-gray-700">Nama Tempat / Alamat Gedung / Kota</label>
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  className="border border-gray-300 rounded-lg px-2.5 py-1 text-xs flex-1 text-gray-800 bg-white"
+                                  placeholder="Contoh: Sasana Kriya TMII Jakarta"
+                                  value={tempLocationName}
+                                  onChange={e => setTempLocationName(e.target.value)}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveLocation(vendor.id)}
+                                  className="bg-rose-500 text-white font-bold text-xs px-3 py-1 rounded-lg hover:bg-rose-600 transition"
+                                >
+                                  Simpan
+                                </button>
+                              </div>
+                              <p className="text-[9px] text-gray-400">Peta interaktif akan diperbarui otomatis setelah Anda menyimpan.</p>
+                            </div>
+                          ) : (
+                            <div className="space-y-2.5">
+                              {vendor.mapLocationName ? (
+                                <p className="text-xs text-gray-700 font-semibold flex items-center gap-1">
+                                  🏢 Tempat Terpilih: <span className="text-rose-600">{vendor.mapLocationName}</span>
+                                </p>
+                              ) : (
+                                <p className="text-xs text-gray-400 italic">Belum ada nama lokasi terdaftar. Default ke nama vendor.</p>
+                              )}
+                              
+                              {/* Google Maps Real Iframe Embed */}
+                              <div className="w-full h-56 rounded-xl overflow-hidden border border-gray-200/60 shadow-inner bg-slate-50 relative">
+                                <iframe
+                                  title={`Peta Lokasi ${vendor.name}`}
+                                  width="100%"
+                                  height="100%"
+                                  style={{ border: 0 }}
+                                  loading="lazy"
+                                  allowFullScreen
+                                  referrerPolicy="no-referrer"
+                                  src={`https://maps.google.com/maps?q=${encodeURIComponent(vendor.mapLocationName || vendor.name)}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
+                                />
+                              </div>
+                              <div className="flex justify-between items-center text-[10px] text-gray-400 bg-gray-50 p-2 rounded-lg border border-gray-100">
+                                <span>🗺️ Peta Google Maps Asli Aktif</span>
+                                <a
+                                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(vendor.mapLocationName || vendor.name)}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-rose-500 hover:underline font-bold"
+                                >
+                                  Buka di Google Maps App ↗
+                                </a>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                     </div>

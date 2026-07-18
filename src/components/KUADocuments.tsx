@@ -23,6 +23,7 @@ import { encryptData, decryptData } from "../lib/crypto";
 interface KUADocumentsProps {
   documents: KUADocument[];
   onUpdateDocuments: (documents: KUADocument[]) => void;
+  permission?: "none" | "view" | "edit";
 }
 
 const DEFAULT_DOCS = [
@@ -36,7 +37,8 @@ const DEFAULT_DOCS = [
   { name: "Surat Izin Orang Tua (jika < 21 thn)", for: "Bersama" }
 ];
 
-export default function KUADocuments({ documents, onUpdateDocuments }: KUADocumentsProps) {
+export default function KUADocuments({ documents, onUpdateDocuments, permission = "edit" }: KUADocumentsProps) {
+  const isReadOnly = permission === "view";
   const [newDocName, setNewDocName] = useState("");
   const [newDocFor, setNewDocFor] = useState<"Pria" | "Wanita" | "Bersama">("Bersama");
   const [newDocNotes, setNewDocNotes] = useState("");
@@ -232,6 +234,15 @@ export default function KUADocuments({ documents, onUpdateDocuments }: KUADocume
 
   return (
     <div id="kua-documents-section" className="space-y-6">
+      {isReadOnly && (
+        <div className="bg-blue-50 border border-blue-100 p-3.5 rounded-xl flex items-center justify-between text-blue-800 text-xs font-semibold animate-fadeIn">
+          <div className="flex items-center gap-2">
+            <Eye className="w-4 h-4 text-blue-500" />
+            <span>Mode Lihat Saja (Read-Only) — Hak akses Anda dibatasi untuk melihat dokumen KUA saja.</span>
+          </div>
+          <span className="bg-blue-500 text-white font-mono text-[9px] px-2.5 py-0.5 rounded-full font-bold">AKSES TERBATAS</span>
+        </div>
+      )}
       {/* Top instruction banner */}
       <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
         <div>
@@ -256,116 +267,128 @@ export default function KUADocuments({ documents, onUpdateDocuments }: KUADocume
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Add requirement / Upload archives Form (Left column) */}
         <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
-          <form onSubmit={handleCreateDocument} className="space-y-4">
-            <h3 className="font-bold text-gray-800 text-sm">Arsip Persyaratan Baru</h3>
-            
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Nama Dokumen / Syarat</label>
-              <input
-                type="text"
-                required
-                placeholder="Contoh: Surat N3 / Rekomendasi Nikah"
-                className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-rose-400 bg-white"
-                value={newDocName}
-                onChange={e => setNewDocName(e.target.value)}
-              />
+          {isReadOnly ? (
+            <div className="h-full flex flex-col justify-center items-center text-center p-4 space-y-3">
+              <div className="p-3 bg-blue-50 text-blue-500 rounded-full">
+                <Lock className="w-8 h-8 animate-pulse" />
+              </div>
+              <h3 className="font-bold text-gray-800 text-sm">Hak Akses Terbatas</h3>
+              <p className="text-xs text-gray-500">
+                Catatan Berkas KUA ini dalam mode <strong>Lihat Saja</strong>. Hanya Mempelai Utama (Admin) yang diizinkan untuk menambah dokumen, mengunggah berkas fisik, atau mengubah enkripsi berkas.
+              </p>
             </div>
+          ) : (
+            <form onSubmit={handleCreateDocument} className="space-y-4">
+              <h3 className="font-bold text-gray-800 text-sm">Arsip Persyaratan Baru</h3>
+              
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Nama Dokumen / Syarat</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Surat N3 / Rekomendasi Nikah"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-rose-400 bg-white"
+                  value={newDocName}
+                  onChange={e => setNewDocName(e.target.value)}
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Syarat Untuk Mempelai</label>
-              <select
-                className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm bg-white"
-                value={newDocFor}
-                onChange={e => setNewDocFor(e.target.value as any)}
-              >
-                <option value="Bersama">Kedua Mempelai (Bersama)</option>
-                <option value="Pria">Mempelai Pria</option>
-                <option value="Wanita">Mempelai Wanita</option>
-              </select>
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Syarat Untuk Mempelai</label>
+                <select
+                  className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm bg-white"
+                  value={newDocFor}
+                  onChange={e => setNewDocFor(e.target.value as any)}
+                >
+                  <option value="Bersama">Kedua Mempelai (Bersama)</option>
+                  <option value="Pria">Mempelai Pria</option>
+                  <option value="Wanita">Mempelai Wanita</option>
+                </select>
+              </div>
 
-            {/* Custom file drag and drop area */}
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Unggah Berkas Fisik (Kontrak / KTP / Akte)</label>
-              <div
-                className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition ${
-                  dragActive 
-                    ? "border-rose-400 bg-rose-50/20" 
-                    : "border-gray-200 hover:border-rose-300 hover:bg-rose-50/10"
-                }`}
-                onDragEnter={handleDrag}
-                onDragOver={handleDrag}
-                onDragLeave={handleDrag}
-                onDrop={handleDrop}
-                onClick={simulateManualUpload}
-              >
-                {simulatedFileName ? (
-                  <div className="flex flex-col items-center gap-1 text-emerald-600">
-                     <CheckCircle className="w-6 h-6" />
-                     <span className="text-xs font-semibold">{simulatedFileName}</span>
-                     <span className="text-[9px] text-gray-400">Klik untuk mengganti berkas</span>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    <Upload className="w-6 h-6 mx-auto text-gray-400" />
-                    <p className="text-xs text-gray-600 font-medium">Seret & taruh berkas di sini, atau klik untuk memilih</p>
-                    <p className="text-[9px] text-gray-400">Scan dokumen tanda terima & kontrak aman</p>
+              {/* Custom file drag and drop area */}
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Unggah Berkas Fisik (Kontrak / KTP / Akte)</label>
+                <div
+                  className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition ${
+                    dragActive 
+                      ? "border-rose-400 bg-rose-50/20" 
+                      : "border-gray-200 hover:border-rose-300 hover:bg-rose-50/10"
+                  }`}
+                  onDragEnter={handleDrag}
+                  onDragOver={handleDrag}
+                  onDragLeave={handleDrag}
+                  onDrop={handleDrop}
+                  onClick={simulateManualUpload}
+                >
+                  {simulatedFileName ? (
+                    <div className="flex flex-col items-center gap-1 text-emerald-600">
+                       <CheckCircle className="w-6 h-6" />
+                       <span className="text-xs font-semibold">{simulatedFileName}</span>
+                       <span className="text-[9px] text-gray-400">Klik untuk mengganti berkas</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <Upload className="w-6 h-6 mx-auto text-gray-400" />
+                      <p className="text-xs text-gray-600 font-medium">Seret & taruh berkas di sini, atau klik untuk memilih</p>
+                      <p className="text-[9px] text-gray-400">Scan dokumen tanda terima & kontrak aman</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Client-Side Encryption option toggle */}
+              <div className="bg-rose-50/40 border border-rose-100 rounded-xl p-3 space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useEncryption}
+                    onChange={e => setUseEncryption(e.target.checked)}
+                    className="rounded border-gray-300 text-rose-500 focus:ring-rose-400 h-4 w-4"
+                  />
+                  <span className="text-xs font-semibold text-rose-600 flex items-center gap-1">
+                    <ShieldAlert className="w-3.5 h-3.5" /> Enkripsikan Data Sensitif (Client-Side)
+                  </span>
+                </label>
+
+                {useEncryption && (
+                  <div className="space-y-1.5 pt-1.5 border-t border-rose-100/60 animate-fadeIn">
+                    <p className="text-[9px] text-rose-500">
+                      Sistem akan mengenkripsi catatan dengan kunci privat Anda sebelum disinkronkan ke cloud. Data tidak dapat dibaca oleh siapa pun tanpa kunci sandi.
+                    </p>
+                    <div className="relative">
+                      <KeyRound className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
+                      <input
+                        type="password"
+                        placeholder="Masukkan Kunci Sandi Rahasia..."
+                        className="w-full border border-gray-300 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-rose-400 bg-white"
+                        value={encryptionPasscode}
+                        onChange={e => setEncryptionPasscode(e.target.value)}
+                      />
+                    </div>
                   </div>
                 )}
               </div>
-            </div>
 
-            {/* Client-Side Encryption option toggle */}
-            <div className="bg-rose-50/40 border border-rose-100 rounded-xl p-3 space-y-2">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useEncryption}
-                  onChange={e => setUseEncryption(e.target.checked)}
-                  className="rounded border-gray-300 text-rose-500 focus:ring-rose-400 h-4 w-4"
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Catatan Tambahan (Misal: No. Surat / Keterangan)</label>
+                <textarea
+                  placeholder="Tuliskan nomor registrasi, nomor telepon KUA, atau berkas pendukung lainnya..."
+                  rows={2}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-rose-400 bg-white"
+                  value={newDocNotes}
+                  onChange={e => setNewDocNotes(e.target.value)}
                 />
-                <span className="text-xs font-semibold text-rose-600 flex items-center gap-1">
-                  <ShieldAlert className="w-3.5 h-3.5" /> Enkripsikan Data Sensitif (Client-Side)
-                </span>
-              </label>
+              </div>
 
-              {useEncryption && (
-                <div className="space-y-1.5 pt-1.5 border-t border-rose-100/60 animate-fadeIn">
-                  <p className="text-[9px] text-rose-500">
-                    Sistem akan mengenkripsi catatan dengan kunci privat Anda sebelum disinkronkan ke cloud. Data tidak dapat dibaca oleh siapa pun tanpa kunci sandi.
-                  </p>
-                  <div className="relative">
-                    <KeyRound className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="password"
-                      placeholder="Masukkan Kunci Sandi Rahasia..."
-                      className="w-full border border-gray-300 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-rose-400 bg-white"
-                      value={encryptionPasscode}
-                      onChange={e => setEncryptionPasscode(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Catatan Tambahan (Misal: No. Surat / Keterangan)</label>
-              <textarea
-                placeholder="Tuliskan nomor registrasi, nomor telepon KUA, atau berkas pendukung lainnya..."
-                rows={2}
-                className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-rose-400 bg-white"
-                value={newDocNotes}
-                onChange={e => setNewDocNotes(e.target.value)}
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-full bg-rose-500 hover:bg-rose-600 text-white font-semibold text-xs py-2.5 rounded-lg transition shadow-sm flex items-center justify-center gap-1"
-            >
-              <Plus className="w-4 h-4" /> Tambah Syarat / Berkas
-            </button>
-          </form>
+              <button
+                type="submit"
+                className="w-full bg-rose-500 hover:bg-rose-600 text-white font-semibold text-xs py-2.5 rounded-lg transition shadow-sm flex items-center justify-center gap-1"
+              >
+                <Plus className="w-4 h-4" /> Tambah Syarat / Berkas
+              </button>
+            </form>
+          )}
         </div>
 
         {/* Document registration list (Middle & Right column) */}
@@ -497,20 +520,22 @@ export default function KUADocuments({ documents, onUpdateDocuments }: KUADocume
 
                   <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
                     {/* Photo Quick Input Button */}
-                    <button
-                      onClick={() => {
-                        setInputtingPhotoDocId(inputtingPhotoDocId === doc.id ? null : doc.id);
-                        setPhotoUrlInput(doc.photoUrl || "");
-                      }}
-                      className={`p-1.5 rounded-lg border transition ${
-                        doc.photoUrl 
-                          ? "border-emerald-200 bg-emerald-50/50 text-emerald-600 hover:bg-emerald-100/60" 
-                          : "border-gray-200 hover:border-rose-200 text-gray-500 hover:text-rose-500 bg-white"
-                      }`}
-                      title="Input Foto Dokumentasi / Evaluasi"
-                    >
-                      <Camera className="w-4 h-4" />
-                    </button>
+                    {!isReadOnly && (
+                      <button
+                        onClick={() => {
+                          setInputtingPhotoDocId(inputtingPhotoDocId === doc.id ? null : doc.id);
+                          setPhotoUrlInput(doc.photoUrl || "");
+                        }}
+                        className={`p-1.5 rounded-lg border transition ${
+                          doc.photoUrl 
+                            ? "border-emerald-200 bg-emerald-50/50 text-emerald-600 hover:bg-emerald-100/60" 
+                            : "border-gray-200 hover:border-rose-200 text-gray-500 hover:text-rose-500 bg-white"
+                        }`}
+                        title="Input Foto Dokumentasi / Evaluasi"
+                      >
+                        <Camera className="w-4 h-4" />
+                      </button>
+                    )}
 
                     {/* Preview Button */}
                     <button
@@ -526,24 +551,38 @@ export default function KUADocuments({ documents, onUpdateDocuments }: KUADocume
                     </button>
 
                     {/* Edit Button */}
-                    <button
-                      onClick={() => handleOpenEdit(doc)}
-                      className="p-1.5 rounded-lg border border-gray-200 hover:border-rose-200 text-gray-500 hover:text-rose-500 bg-white"
-                      title="Edit Dokumen"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
+                    {!isReadOnly && (
+                      <button
+                        onClick={() => handleOpenEdit(doc)}
+                        className="p-1.5 rounded-lg border border-gray-200 hover:border-rose-200 text-gray-500 hover:text-rose-500 bg-white"
+                        title="Edit Dokumen"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                    )}
 
                     {/* Status Select */}
-                    <select
-                      className="text-xs border border-gray-300 rounded px-2.5 py-1.5 bg-white font-medium text-gray-700"
-                      value={doc.status}
-                      onChange={(e) => handleUpdateStatus(doc.id, e.target.value as any)}
-                    >
-                      <option value="Belum Ada">Belum Ada</option>
-                      <option value="Dalam Proses">Dalam Proses</option>
-                      <option value="Selesai">Selesai / Terverifikasi</option>
-                    </select>
+                    {isReadOnly ? (
+                      <span className={`text-[11px] px-2.5 py-1.5 rounded font-bold ${
+                        doc.status === "Selesai" 
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-100" 
+                          : doc.status === "Dalam Proses" 
+                            ? "bg-amber-50 text-amber-700 border border-amber-100" 
+                            : "bg-gray-100 text-gray-600"
+                      }`}>
+                        {doc.status === "Selesai" ? "Terverifikasi" : doc.status}
+                      </span>
+                    ) : (
+                      <select
+                        className="text-xs border border-gray-300 rounded px-2.5 py-1.5 bg-white font-medium text-gray-700"
+                        value={doc.status}
+                        onChange={(e) => handleUpdateStatus(doc.id, e.target.value as any)}
+                      >
+                        <option value="Belum Ada">Belum Ada</option>
+                        <option value="Dalam Proses">Dalam Proses</option>
+                        <option value="Selesai">Selesai / Terverifikasi</option>
+                      </select>
+                    )}
 
                     {/* Decryption trigger modal */}
                     {doc.isEncrypted && (
@@ -560,13 +599,15 @@ export default function KUADocuments({ documents, onUpdateDocuments }: KUADocume
                       </button>
                     )}
 
-                    <button
-                      onClick={() => handleDeleteDocument(doc.id)}
-                      className="text-gray-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50"
-                      title="Hapus Berkas"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {!isReadOnly && (
+                      <button
+                        onClick={() => handleDeleteDocument(doc.id)}
+                        className="text-gray-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50"
+                        title="Hapus Berkas"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))

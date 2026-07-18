@@ -689,7 +689,7 @@ export default function VendorComparison({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Detail Nama / Spesialisasi</label>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Detail Nama Vendor (Spesialisasi)</label>
               <input
                 type="text"
                 placeholder="Contoh: Tradisional, Modern, Vegan, dll"
@@ -1953,7 +1953,7 @@ export default function VendorComparison({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1 font-sans">Detail Nama / Spesialisasi</label>
+                  <label className="block text-xs font-medium text-gray-700 mb-1 font-sans">Detail Nama Vendor (Spesialisasi)</label>
                   <input
                     type="text"
                     placeholder="Spesialisasi vendor..."

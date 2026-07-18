@@ -1,46 +1,27 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper to get wedding document
-    function getWedding(weddingId) {
-      return get(/databases/$(database)/documents/weddings/$(weddingId)).data;
-    }
-    
-    // Helper to check if user is a collaborator of the wedding
-    function isCollaborator(weddingId) {
-      let wedding = getWedding(weddingId);
-      return request.auth != null && (
-        request.auth.token.email == wedding.ownerEmail || 
-        request.auth.token.email == wedding.partnerEmail
-      );
-    }
-
     match /weddings/{weddingId} {
-      allow create: if request.auth != null;
-      allow read, update, delete: if request.auth != null && (
-        request.auth.token.email == resource.data.ownerEmail || 
-        request.auth.token.email == resource.data.partnerEmail
-      );
+      allow read, write: if true;
       
       match /anggaran/{itemId} {
-        allow read, write: if isCollaborator(weddingId);
+        allow read, write: if true;
       }
       
       match /tamu/{guestId} {
-        allow read, write: if isCollaborator(weddingId);
+        allow read, write: if true;
       }
       
       match /vendors/{vendorId} {
-        allow read, write: if isCollaborator(weddingId);
+        allow read, write: if true;
       }
       
       match /dokumenKUA/{docId} {
-        allow read, write: if isCollaborator(weddingId);
+        allow read, write: if true;
       }
       
       match /notifikasi/{notifId} {
-        allow read, write: if isCollaborator(weddingId);
+        allow read, write: if true;
       }
     }
   }

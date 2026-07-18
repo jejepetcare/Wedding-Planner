@@ -9,18 +9,21 @@ import {
   Clock, 
   Mail, 
   Phone,
-  QrCode
+  QrCode,
+  Eye
 } from "lucide-react";
 import { Guest } from "../types";
 
 interface GuestListProps {
   guests: Guest[];
   onUpdateGuests: (guests: Guest[]) => void;
+  permission?: "none" | "view" | "edit";
 }
 
 const CATEGORIES = ["Keluarga", "Teman Kantor", "Teman Sekolah", "VVIP", "Lainnya"];
 
-export default function GuestList({ guests, onUpdateGuests }: GuestListProps) {
+export default function GuestList({ guests, onUpdateGuests, permission = "edit" }: GuestListProps) {
+  const isReadOnly = permission === "view";
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("Semua");
   const [filterRsvp, setFilterRsvp] = useState("Semua");
@@ -120,6 +123,15 @@ export default function GuestList({ guests, onUpdateGuests }: GuestListProps) {
 
   return (
     <div id="guest-list-section" className="space-y-6 animate-fadeIn">
+      {isReadOnly && (
+        <div className="bg-blue-50 border border-blue-100 p-3.5 rounded-xl flex items-center justify-between text-blue-800 text-xs font-semibold animate-fadeIn">
+          <div className="flex items-center gap-2">
+            <Eye className="w-4 h-4 text-blue-500" />
+            <span>Mode Lihat Saja (Read-Only) — Hak akses Anda dibatasi untuk melihat daftar tamu saja.</span>
+          </div>
+          <span className="bg-blue-500 text-white font-mono text-[9px] px-2.5 py-0.5 rounded-full font-bold">AKSES TERBATAS</span>
+        </div>
+      )}
       {/* Upper stats summary */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         {/* Total Pax */}
@@ -207,6 +219,41 @@ export default function GuestList({ guests, onUpdateGuests }: GuestListProps) {
         </div>
       </div>
 
+      {/* Quick Category Filter Pills */}
+      <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm space-y-2">
+        <span className="text-[10px] font-mono uppercase text-gray-400 font-bold block">Quick Filter Kategori Tamu</span>
+        <div className="flex flex-wrap gap-2">
+          {["Semua", ...dynamicCategories].map(cat => {
+            const isActive = filterCategory === cat;
+            let emoji = "📎";
+            if (cat === "Semua") emoji = "🌐";
+            else if (cat === "Keluarga") emoji = "👨‍👩‍👧‍👦";
+            else if (cat === "Teman Kantor") emoji = "💼";
+            else if (cat === "Teman Sekolah") emoji = "🎓";
+            else if (cat === "VVIP") emoji = "⭐";
+            
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setFilterCategory(cat)}
+                className={`text-xs px-3.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition ${
+                  isActive 
+                    ? "bg-rose-500 text-white shadow-sm" 
+                    : "bg-slate-50 hover:bg-rose-50 text-gray-600 hover:text-rose-600 border border-slate-100 hover:border-rose-100"
+                }`}
+              >
+                <span>{emoji}</span>
+                <span>{cat}</span>
+                <span className={`text-[9px] px-1.5 py-0.2 rounded-full ${isActive ? "bg-white/20 text-white" : "bg-gray-100 text-gray-400"}`}>
+                  {cat === "Semua" ? guests.length : guests.filter(g => g.category === cat).length}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Filters & Actions Block */}
       <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
         <div className="flex flex-col md:flex-row gap-2 w-full md:w-auto">
@@ -247,12 +294,14 @@ export default function GuestList({ guests, onUpdateGuests }: GuestListProps) {
           </select>
         </div>
 
-        <button
-          onClick={() => setIsAdding(true)}
-          className="bg-rose-500 text-white text-sm px-4 py-2 rounded-lg hover:bg-rose-600 transition flex items-center gap-1 w-full md:w-auto justify-center shadow-sm font-semibold"
-        >
-          <Plus className="w-4 h-4" /> Tambah Tamu
-        </button>
+        {!isReadOnly && (
+          <button
+            onClick={() => setIsAdding(true)}
+            className="bg-rose-500 text-white text-sm px-4 py-2 rounded-lg hover:bg-rose-600 transition flex items-center gap-1 w-full md:w-auto justify-center shadow-sm font-semibold animate-fadeIn"
+          >
+            <Plus className="w-4 h-4" /> Tambah Tamu
+          </button>
+        )}
       </div>
 
       {/* Add guest form */}
@@ -421,41 +470,62 @@ export default function GuestList({ guests, onUpdateGuests }: GuestListProps) {
                       {guest.invitedCount}
                     </td>
                     <td className="p-4">
-                      <div className="flex justify-center items-center gap-1">
-                        <button
-                          onClick={() => handleUpdateRsvp(guest.id, "Hadir")}
-                          className={`p-1.5 rounded-full transition ${guest.rsvp === "Hadir" ? "bg-emerald-100 text-emerald-700" : "bg-gray-50 hover:bg-emerald-50 text-gray-400"}`}
-                          title="Hadir"
-                        >
-                          <CheckCircle className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleUpdateRsvp(guest.id, "Tidak Hadir")}
-                          className={`p-1.5 rounded-full transition ${guest.rsvp === "Tidak Hadir" ? "bg-red-100 text-red-700" : "bg-gray-50 hover:bg-red-50 text-gray-400"}`}
-                          title="Tidak Hadir"
-                        >
-                          <XCircle className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleUpdateRsvp(guest.id, "Pending")}
-                          className={`p-1.5 rounded-full transition ${guest.rsvp === "Pending" ? "bg-amber-100 text-amber-700" : "bg-gray-50 hover:bg-amber-50 text-gray-400"}`}
-                          title="Pending"
-                        >
-                          <Clock className="w-4 h-4" />
-                        </button>
-                      </div>
+                      {isReadOnly ? (
+                        <div className="text-center">
+                          <span className={`text-[11px] px-2.5 py-1 rounded-full font-bold ${
+                            guest.rsvp === "Hadir" ? "bg-emerald-50 text-emerald-700 border border-emerald-100" :
+                            guest.rsvp === "Tidak Hadir" ? "bg-red-50 text-red-700 border border-red-100" : "bg-amber-50 text-amber-700 border border-amber-100"
+                          }`}>
+                            {guest.rsvp}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex justify-center items-center gap-1">
+                          <button
+                            onClick={() => handleUpdateRsvp(guest.id, "Hadir")}
+                            className={`p-1.5 rounded-full transition ${guest.rsvp === "Hadir" ? "bg-emerald-100 text-emerald-700" : "bg-gray-50 hover:bg-emerald-50 text-gray-400"}`}
+                            title="Hadir"
+                          >
+                            <CheckCircle className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleUpdateRsvp(guest.id, "Tidak Hadir")}
+                            className={`p-1.5 rounded-full transition ${guest.rsvp === "Tidak Hadir" ? "bg-red-100 text-red-700" : "bg-gray-50 hover:bg-red-50 text-gray-400"}`}
+                            title="Tidak Hadir"
+                          >
+                            <XCircle className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleUpdateRsvp(guest.id, "Pending")}
+                            className={`p-1.5 rounded-full transition ${guest.rsvp === "Pending" ? "bg-amber-100 text-amber-700" : "bg-gray-50 hover:bg-amber-50 text-gray-400"}`}
+                            title="Pending"
+                          >
+                            <Clock className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td className="p-4 text-center">
-                      <button
-                        onClick={() => handleToggleCheckin(guest.id)}
-                        className={`text-xs font-semibold px-3 py-1 rounded-full transition border ${
+                      {isReadOnly ? (
+                        <span className={`text-xs font-semibold px-3 py-1 rounded-full border ${
                           guest.checkedIn 
                             ? "bg-rose-50 text-rose-600 border-rose-200" 
-                            : "bg-gray-50 text-gray-400 border-gray-200 hover:bg-rose-50/30"
-                        }`}
-                      >
-                        {guest.checkedIn ? "Checked In" : "Belum Datang"}
-                      </button>
+                            : "bg-gray-50 text-gray-400 border-gray-200"
+                        }`}>
+                          {guest.checkedIn ? "Checked In" : "Belum Datang"}
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleCheckin(guest.id)}
+                          className={`text-xs font-semibold px-3 py-1 rounded-full transition border ${
+                            guest.checkedIn 
+                              ? "bg-rose-50 text-rose-600 border-rose-200" 
+                              : "bg-gray-50 text-gray-400 border-gray-200 hover:bg-rose-50/30"
+                          }`}
+                        >
+                          {guest.checkedIn ? "Checked In" : "Belum Datang"}
+                        </button>
+                      )}
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-1.5">
@@ -466,13 +536,15 @@ export default function GuestList({ guests, onUpdateGuests }: GuestListProps) {
                         >
                           <QrCode className="w-4 h-4" />
                         </button>
-                        <button
-                          onClick={() => handleDeleteGuest(guest.id)}
-                          className="text-gray-400 hover:text-rose-500 p-1"
-                          title="Hapus Tamu"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {!isReadOnly && (
+                          <button
+                            onClick={() => handleDeleteGuest(guest.id)}
+                            className="text-gray-400 hover:text-rose-500 p-1"
+                            title="Hapus Tamu"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

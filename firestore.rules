@@ -4,23 +4,7 @@ service cloud.firestore {
     match /weddings/{weddingId} {
       allow read, write: if true;
       
-      match /anggaran/{itemId} {
-        allow read, write: if true;
-      }
-      
-      match /tamu/{guestId} {
-        allow read, write: if true;
-      }
-      
-      match /vendors/{vendorId} {
-        allow read, write: if true;
-      }
-      
-      match /dokumenKUA/{docId} {
-        allow read, write: if true;
-      }
-      
-      match /notifikasi/{notifId} {
+      match /{allSubcollections=**} {
         allow read, write: if true;
       }
     }

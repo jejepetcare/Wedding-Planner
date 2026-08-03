@@ -3,7 +3,10 @@
   "appId": "1:430148853797:web:f470bded9783b7ba625fcc",
   "apiKey": "AIzaSyCQ4ALLNLt_SP1UPaZL8TqUwfghybX1-uY",
   "authDomain": "proud-striker-65xj8.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-perencanapernika-c13bac7d-1e5c-42d9-8d11-a4b4b257f230",
   "storageBucket": "proud-striker-65xj8.firebasestorage.app",
   "messagingSenderId": "430148853797",
-  "measurementId": ""
+  "measurementId": "",
+  "oAuthClientId": "430148853797-ejpqhjvomkhspk0ptinve0uclmbltir5.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
 }

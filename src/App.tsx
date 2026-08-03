@@ -51,7 +51,9 @@ import {
   KUADocument, 
   Wedding, 
   NotificationItem,
-  CustomRole
+  CustomRole,
+  Transaction,
+  LamaranData
 } from "./types";
 
 import BudgetDashboard from "./components/BudgetDashboard";
@@ -61,9 +63,11 @@ import SelectedVendors from "./components/SelectedVendors";
 import KUADocuments from "./components/KUADocuments";
 import Collaboration from "./components/Collaboration";
 import NotificationCenter from "./components/NotificationCenter";
+import LamaranPreparation from "./components/LamaranPreparation";
 
 const TABS = [
   { id: "dashboard", label: "Dashboard Anggaran", icon: DollarSign },
+  { id: "lamaran", label: "Persiapan Lamaran", icon: Sparkles },
   { id: "vendors", label: "Manajemen Vendor", icon: Briefcase },
   { id: "selected_vendors", label: "Vendor Terpilih", icon: CheckCircle2 },
   { id: "guests", label: "Daftar Tamu (RSVP)", icon: Users },
@@ -146,7 +150,45 @@ const DEMO_OFFLINE_DATA = {
   ],
   notifications: [
     { id: "notif1", title: "Selamat Datang di Akun Demo!", message: "Gunakan akun demo anditias untuk bereksperimen dengan seluruh fitur secara instan.", type: "system", createdAt: new Date().toLocaleTimeString(), read: false }
-  ]
+  ],
+  transactions: [
+    { id: "t1", type: "pemasukan", category: "Sponsor", amount: 50000000, date: "2026-06-01", description: "Sumbangan Orang Tua Mempelai Wanita", notes: "Untuk tambahan sewa gedung & katering", photos: [] },
+    { id: "t2", type: "pengeluaran", category: "Catering", amount: 35000000, date: "2026-06-10", description: "Bayar DP 1 Pandan Sari Catering", notes: "Transfer bank BCA", photos: [] }
+  ],
+  lamaranData: {
+    eventDate: "2026-12-20",
+    eventTime: "10:00",
+    location: "Kediaman Mempelai Wanita - Jakarta South",
+    dressCode: "Batik Modern & Kebaya Rose Gold",
+    budgetTotal: 25000000,
+    notes: "Keluarga pria rombongan sekitar 15 orang menggunakan 3 mobil.",
+    hantaranList: [
+      { id: "h1", itemName: "Cincin Tunangan / Lamaran (Sepasang)", fromRole: "Pria", category: "Perhiasan & Cincin", estimatedCost: 8000000, actualCost: 8200000, status: "Selesai Siap", boxNumber: "Kotak Utama", notes: "Emas putih 750 + Berlian sintetis" },
+      { id: "h2", itemName: "Set Kitab Suci & Mukena Sutra", fromRole: "Pria", category: "Perlengkapan Ibadah", estimatedCost: 1500000, actualCost: 1400000, status: "Selesai Siap", boxNumber: "Kotak 1", notes: "Sutra halus warna nude" },
+      { id: "h3", itemName: "Set Baju Kebaya & Kain Batik Premium", fromRole: "Pria", category: "Pakaian & Kain", estimatedCost: 2500000, actualCost: 2700000, status: "Sedang Dihias", boxNumber: "Kotak 2", notes: "Kain batik Tulis Solo" },
+      { id: "h4", itemName: "Set Skincare & Kosmetik High End", fromRole: "Pria", category: "Kosmetik & Skincare", estimatedCost: 2000000, actualCost: 2000000, status: "Dibeli", boxNumber: "Kotak 3", notes: "Lengkap serum, night cream, lipstick" },
+      { id: "h5", itemName: "Kue Tradisional & Buah Parsel", fromRole: "Wanita", category: "Makanan & Makanan Tradisional", estimatedCost: 1000000, actualCost: 950000, status: "Rencana", boxNumber: "Balasan 1", notes: "Jadah wajik & lapis legit" }
+    ],
+    guestList: [
+      { id: "lg1", name: "Keluarga Besar Pak Broto (Paman Pria)", side: "Keluarga Pria", contact: "081234567890", count: 6, confirmed: true, notes: "Rombongan utama dari Bandung" },
+      { id: "lg2", name: "Ibu Hj. Rahmawati & Pendamping", side: "Keluarga Wanita", contact: "081987654321", count: 4, confirmed: true, notes: "Tuan rumah" },
+      { id: "lg3", name: "Ustadz H. Ahmad (Doa & Sambutan)", side: "Tamu Khusus", contact: "081555443322", count: 2, confirmed: true, notes: "Pemimpin doa acara" }
+    ],
+    rundownList: [
+      { id: "r1", time: "09:30", activity: "Kedatangan Rombongan Keluarga Pria", personInCharge: "Sdr. Rian (PJ Penerima Tamu)", notes: "Penyambutan dengan kalungan bunga/snack" },
+      { id: "r2", time: "10:00", activity: "Pembukaan oleh MC & Doa Pembuka", personInCharge: "MC Bpk. Sugeng", notes: "Suasana khidmat" },
+      { id: "r3", time: "10:15", activity: "Sambutan & Maksud Kedatangan Pihak Pria", personInCharge: "Bpk. H. Broto (Perwakilan Pria)", notes: "Penyampaian niat meminang" },
+      { id: "r4", time: "10:30", activity: "Jawaban & Penerimaan Pihak Wanita", personInCharge: "Bpk. H. Rahmat (Perwakilan Wanita)", notes: "Jawaban resmi dari pihak wanita" },
+      { id: "r5", time: "10:45", activity: "Penyematan Cincin & Penyerahan Seserahan", personInCharge: "Ibu Kandung Pria & Wanita", notes: "Diiringi foto dokumentasi" },
+      { id: "r6", time: "11:15", activity: "Doa Penutup & Foto Bersama", personInCharge: "Ustadz H. Ahmad", notes: "Sesi foto keluarga besar" },
+      { id: "r7", time: "11:30", activity: "Ramah Tamah & Makan Siang Bersama", personInCharge: "Tim Catering", notes: "Prasmanan intimate" }
+    ],
+    budgetList: [
+      { id: "lb1", itemName: "Sewa Backdrop & Dekorasi Minimalis Lamaran", category: "Dekorasi", allocated: 3500000, actual: 3500000, status: "Lunas", notes: "Paket backdrop rustic + lighting" },
+      { id: "lb2", itemName: "Rias Kebaya & Makeup Lamaran Mempelai", category: "Rias & MUA", allocated: 2000000, actual: 2000000, status: "Lunas", notes: "Makeup hair do/hijab do" },
+      { id: "lb3", itemName: "Prasmanan & Snack Box Lamaran", category: "Katering", allocated: 6000000, actual: 5800000, status: "Lunas", notes: "30 porsi prasmanan intimate" }
+    ]
+  }
 };
 
 function withTimeout<T>(promise: Promise<T>, ms: number = 2500): Promise<T> {
@@ -192,6 +234,8 @@ export default function App() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [kuaDocs, setKuaDocs] = useState<KUADocument[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [lamaranData, setLamaranData] = useState<LamaranData>(() => DEMO_OFFLINE_DATA.lamaranData);
 
   // Connection and bypass modes
   const [useOfflineMode, setUseOfflineMode] = useState(false);
@@ -445,6 +489,8 @@ export default function App() {
           if (cachedKua) setKuaDocs(JSON.parse(cachedKua));
           const cachedNotif = localStorage.getItem("wedding_cache_notifications_" + idToUse);
           if (cachedNotif) setNotifications(JSON.parse(cachedNotif));
+          const cachedTrans = localStorage.getItem("wedding_cache_transactions_" + idToUse);
+          if (cachedTrans) setTransactions(JSON.parse(cachedTrans));
 
           setWeddingDetails(cachedDetails);
           setActiveRole(matchedRole);
@@ -469,12 +515,14 @@ export default function App() {
       localStorage.setItem("wedding_cache_vendors_anditias", JSON.stringify(DEMO_OFFLINE_DATA.vendors));
       localStorage.setItem("wedding_cache_kuaDocs_anditias", JSON.stringify(DEMO_OFFLINE_DATA.kuaDocs));
       localStorage.setItem("wedding_cache_notifications_anditias", JSON.stringify(DEMO_OFFLINE_DATA.notifications));
+      localStorage.setItem("wedding_cache_transactions_anditias", JSON.stringify(DEMO_OFFLINE_DATA.transactions));
 
       setBudgetItems(DEMO_OFFLINE_DATA.budgetItems);
       setGuests(DEMO_OFFLINE_DATA.guests);
       setVendors(DEMO_OFFLINE_DATA.vendors);
       setKuaDocs(DEMO_OFFLINE_DATA.kuaDocs);
       setNotifications(DEMO_OFFLINE_DATA.notifications);
+      setTransactions(DEMO_OFFLINE_DATA.transactions);
       setWeddingDetails(DEMO_OFFLINE_DATA.weddingDetails);
       setWeddingId("anditias");
       setUser({ uid: "offline-user", weddingId: "anditias" });
@@ -499,7 +547,7 @@ export default function App() {
 
         // Proactive database existence probe check on startup
         try {
-          await withTimeout(getDoc(doc(db, "_probe_col_", "_probe_doc_")), 1500);
+          await withTimeout(getDoc(doc(db, "weddings", "_probe_")), 1500);
         } catch (probeErr: any) {
           console.warn("Sistem mendeteksi status database cloud:", probeErr);
           const errMsg = probeErr?.message || String(probeErr);
@@ -557,6 +605,8 @@ export default function App() {
                   if (cachedKua) setKuaDocs(JSON.parse(cachedKua));
                   const cachedNotif = localStorage.getItem("wedding_cache_notifications_" + session.weddingId);
                   if (cachedNotif) setNotifications(JSON.parse(cachedNotif));
+                  const cachedTrans = localStorage.getItem("wedding_cache_transactions_" + session.weddingId);
+                  if (cachedTrans) setTransactions(JSON.parse(cachedTrans));
 
                   setWeddingDetails(cachedDetails);
                   setWeddingId(session.weddingId);
@@ -576,6 +626,8 @@ export default function App() {
                     if (cachedKua) setKuaDocs(JSON.parse(cachedKua));
                     const cachedNotif = localStorage.getItem("wedding_cache_notifications_" + session.weddingId);
                     if (cachedNotif) setNotifications(JSON.parse(cachedNotif));
+                    const cachedTrans = localStorage.getItem("wedding_cache_transactions_" + session.weddingId);
+                    if (cachedTrans) setTransactions(JSON.parse(cachedTrans));
 
                     setWeddingDetails(cachedDetails);
                     setActiveRole(matchingRole);
@@ -593,12 +645,14 @@ export default function App() {
                 localStorage.setItem("wedding_cache_vendors_anditias", JSON.stringify(DEMO_OFFLINE_DATA.vendors));
                 localStorage.setItem("wedding_cache_kuaDocs_anditias", JSON.stringify(DEMO_OFFLINE_DATA.kuaDocs));
                 localStorage.setItem("wedding_cache_notifications_anditias", JSON.stringify(DEMO_OFFLINE_DATA.notifications));
+                localStorage.setItem("wedding_cache_transactions_anditias", JSON.stringify(DEMO_OFFLINE_DATA.transactions));
 
                 setBudgetItems(DEMO_OFFLINE_DATA.budgetItems);
                 setGuests(DEMO_OFFLINE_DATA.guests);
                 setVendors(DEMO_OFFLINE_DATA.vendors);
                 setKuaDocs(DEMO_OFFLINE_DATA.kuaDocs);
                 setNotifications(DEMO_OFFLINE_DATA.notifications);
+                setTransactions(DEMO_OFFLINE_DATA.transactions);
                 setWeddingDetails(DEMO_OFFLINE_DATA.weddingDetails);
                 setWeddingId("anditias");
                 setUser({ uid: "offline-user", weddingId: "anditias" });
@@ -725,6 +779,32 @@ export default function App() {
       console.warn("Snapshot wedding details error (offline?):", error);
     });
 
+    // 7. Listen to transaction list
+    const unsubTransactions = onSnapshot(collection(db, "weddings", weddingId, "transaksi"), (snapshot) => {
+      const items: Transaction[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        if (data && Object.keys(data).length > 1) {
+          items.push({ id: doc.id, ...data } as Transaction);
+        }
+      });
+      setTransactions(items);
+      localStorage.setItem("wedding_cache_transactions_" + weddingId, JSON.stringify(items));
+    }, (error) => {
+      console.warn("Snapshot transactions error (offline?):", error);
+    });
+
+    // 8. Listen to Lamaran Data
+    const unsubLamaran = onSnapshot(doc(db, "weddings", weddingId, "lamaran", "main"), (docSnapshot) => {
+      if (docSnapshot.exists()) {
+        const data = docSnapshot.data() as LamaranData;
+        setLamaranData(data);
+        localStorage.setItem("wedding_cache_lamaranData_" + weddingId, JSON.stringify(data));
+      }
+    }, (error) => {
+      console.warn("Snapshot lamaran error (offline?):", error);
+    });
+
     return () => {
       unsubBudget();
       unsubGuests();
@@ -732,6 +812,8 @@ export default function App() {
       unsubKua();
       unsubNotif();
       unsubWedding();
+      unsubTransactions();
+      unsubLamaran();
     };
   }, [weddingId]);
 
@@ -1365,6 +1447,27 @@ export default function App() {
     }
   };
 
+  const handleUpdateTransactions = async (items: Transaction[]) => {
+    try {
+      setTransactions(items);
+      localStorage.setItem("wedding_cache_transactions_" + weddingId, JSON.stringify(items));
+
+      if (user?.uid !== "offline-user" && navigator.onLine) {
+        const currentItems = transactions;
+        const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
+        for (const item of deleted) {
+          await setDoc(doc(db, "weddings", weddingId, "transaksi", item.id), {});
+        }
+
+        for (const item of items) {
+          await setDoc(doc(db, "weddings", weddingId, "transaksi", item.id), item);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const handleUpdateGuests = async (items: Guest[]) => {
     try {
       setGuests(items);
@@ -1448,6 +1551,19 @@ export default function App() {
       }
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const handleUpdateLamaranData = async (newData: LamaranData) => {
+    try {
+      setLamaranData(newData);
+      localStorage.setItem("wedding_cache_lamaranData_" + weddingId, JSON.stringify(newData));
+
+      if (weddingId && user?.uid !== "offline-user" && navigator.onLine) {
+        await setDoc(doc(db, "weddings", weddingId, "lamaran", "main"), newData, { merge: true });
+      }
+    } catch (err) {
+      console.error("Gagal update lamaran data:", err);
     }
   };
 
@@ -2128,6 +2244,8 @@ export default function App() {
               weddingDate={weddingDetails?.weddingDate}
               weddingDetails={weddingDetails}
               permission={getTabPermission("dashboard")}
+              transactions={transactions}
+              onUpdateTransactions={handleUpdateTransactions}
             />
           )}
 
@@ -2175,6 +2293,18 @@ export default function App() {
                 weddingDetails={weddingDetails}
               />
             </div>
+          )}
+
+          {activeTab === "lamaran" && (
+            <LamaranPreparation
+              lamaranData={lamaranData}
+              onUpdateLamaranData={handleUpdateLamaranData}
+              permission={getTabPermission("lamaran")}
+              weddingNames={{
+                ownerName: weddingDetails?.ownerName || "Mempelai Pria",
+                partnerName: weddingDetails?.partnerName || "Mempelai Wanita"
+              }}
+            />
           )}
 
           {activeTab === "guests" && (

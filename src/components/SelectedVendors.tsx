@@ -555,7 +555,7 @@ export default function SelectedVendors({ vendors, onUpdateVendors, weddingDetai
             const isExpanded = expandedVendorId === vendor.id;
 
             // Generate clean whatsapp URL
-            const waPhone = vendor.contact.replace(/[^\d+]/g, "").replace(/^0/, "62");
+            const waPhone = (vendor.contact || "").replace(/[^\d+]/g, "").replace(/^0/, "62");
             const waMsg = `Halo ${vendor.contactPerson || vendor.name}, saya ingin koordinasi perihal vendor pernikahan kami...`;
             const waLink = `https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}`;
 

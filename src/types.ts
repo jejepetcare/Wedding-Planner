@@ -97,6 +97,7 @@ export interface CustomRole {
     guests: "none" | "view" | "edit";
     kua: "none" | "view" | "edit";
     collaboration: "none" | "view" | "edit";
+    lamaran?: "none" | "view" | "edit";
   };
 }
 
@@ -123,3 +124,70 @@ export interface NotificationItem {
   createdAt: string;
   read: boolean;
 }
+
+export interface Transaction {
+  id: string;
+  type: "pemasukan" | "pengeluaran";
+  category: string;
+  amount: number;
+  date: string;
+  description: string;
+  notes?: string;
+  photos?: string[]; // small/medium compressed base64 images
+  createdAt?: string;
+}
+
+export interface LamaranHantaran {
+  id: string;
+  itemName: string;
+  fromRole: "Pria" | "Wanita";
+  category: "Kotak Seserahan" | "Pakaian & Kain" | "Perhiasan & Cincin" | "Perlengkapan Ibadah" | "Kosmetik & Skincare" | "Makanan & Makanan Tradisional" | "Lainnya";
+  estimatedCost: number;
+  actualCost: number;
+  status: "Rencana" | "Dibeli" | "Sedang Dihias" | "Selesai Siap";
+  boxNumber?: string;
+  notes?: string;
+}
+
+export interface LamaranGuest {
+  id: string;
+  name: string;
+  side: "Keluarga Pria" | "Keluarga Wanita" | "Tamu Khusus";
+  contact?: string;
+  count: number;
+  confirmed: boolean;
+  notes?: string;
+}
+
+export interface LamaranRundown {
+  id: string;
+  time: string; // HH:MM e.g. "09:30"
+  activity: string;
+  personInCharge: string;
+  notes?: string;
+}
+
+export interface LamaranBudget {
+  id: string;
+  itemName: string;
+  category: string;
+  allocated: number;
+  actual: number;
+  status: "Rencana" | "DP" | "Lunas";
+  notes?: string;
+}
+
+export interface LamaranData {
+  eventDate: string; // YYYY-MM-DD
+  eventTime: string; // HH:MM
+  location: string;
+  dressCode: string;
+  budgetTotal: number;
+  notes?: string;
+  hantaranList: LamaranHantaran[];
+  guestList: LamaranGuest[];
+  rundownList: LamaranRundown[];
+  budgetList?: LamaranBudget[];
+}
+
+

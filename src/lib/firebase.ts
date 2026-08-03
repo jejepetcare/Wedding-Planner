@@ -29,7 +29,9 @@ import firebaseConfig from "../../firebase-applet-config.json";
 const app = initializeApp(firebaseConfig);
 
 // Initialize Firestore with specific database ID if provided
-const db = initializeFirestore(app, {}, (firebaseConfig as any).firestoreDatabaseId || "(default)");
+const db = initializeFirestore(app, {
+  experimentalForceLongPolling: true,
+}, (firebaseConfig as any).firestoreDatabaseId || "(default)");
 
 const auth = getAuth(app);
 

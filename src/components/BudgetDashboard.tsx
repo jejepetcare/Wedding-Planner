@@ -12,7 +12,13 @@ import {
   CheckCircle,
   Clock,
   AlertCircle,
-  Download
+  Download,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Camera,
+  Image as ImageIcon,
+  Pencil,
+  X as XIcon
 } from "lucide-react";
 import { 
   ResponsiveContainer, 
@@ -26,7 +32,7 @@ import {
   Tooltip, 
   Legend 
 } from "recharts";
-import { BudgetItem, Payment } from "../types";
+import { BudgetItem, Payment, Transaction } from "../types";
 import { jsPDF } from "jspdf";
 
 interface BudgetDashboardProps {
@@ -37,6 +43,8 @@ interface BudgetDashboardProps {
   weddingDate?: string;
   weddingDetails?: any;
   permission?: "none" | "view" | "edit";
+  transactions?: Transaction[];
+  onUpdateTransactions?: (items: Transaction[]) => void;
 }
 
 const CATEGORIES = [
@@ -68,7 +76,9 @@ export default function BudgetDashboard({
   onUpdateTotalBudget,
   weddingDate,
   weddingDetails,
-  permission = "edit"
+  permission = "edit",
+  transactions = [],
+  onUpdateTransactions = () => {}
 }: BudgetDashboardProps) {
   const isReadOnly = permission === "view";
   const [isAddingItem, setIsAddingItem] = useState(false);
@@ -89,6 +99,169 @@ export default function BudgetDashboard({
 
   // Live Countdown state and tick
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0, isPast: false });
+
+  // Sub-tab selection: "anggaran" or "transaksi"
+  const [subTab, setSubTab] = useState<"anggaran" | "transaksi">("anggaran");
+
+  // Transaction module states
+  const [isTransModalOpen, setIsTransModalOpen] = useState(false);
+  const [editingTransId, setEditingTransId] = useState<string | null>(null);
+  const [transType, setTransType] = useState<"pemasukan" | "pengeluaran">("pengeluaran");
+  const [transCategory, setTransCategory] = useState("Catering");
+  const [transAmount, setTransAmount] = useState("");
+  const [transDate, setTransDate] = useState(new Date().toISOString().substring(0, 10));
+  const [transDesc, setTransDesc] = useState("");
+  const [transNotes, setTransNotes] = useState("");
+  const [transPhotos, setTransPhotos] = useState<string[]>([]);
+  const [isResizing, setIsResizing] = useState(false);
+  
+  // Photo Lightbox modal
+  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
+  
+  // Filter and search
+  const [transFilterType, setTransFilterType] = useState<"semua" | "pemasukan" | "pengeluaran">("semua");
+  const [transFilterCategory, setTransFilterCategory] = useState<string>("semua");
+  const [transSearch, setTransSearch] = useState("");
+
+  // Helper to resize and compress multiple images to base64
+  const resizeAndCompressImage = (file: File, maxWidth: number, maxHeight: number, quality: number): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+        const img = new Image();
+        img.src = event.target?.result as string;
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > maxWidth) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            }
+          } else {
+            if (height > maxHeight) {
+              width = Math.round((width * maxHeight) / height);
+              height = maxHeight;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Gagal memuat context canvas"));
+            return;
+          }
+
+          ctx.drawImage(img, 0, 0, width, height);
+          const base64 = canvas.toDataURL("image/jpeg", quality);
+          resolve(base64);
+        };
+        img.onerror = (err) => reject(err);
+      };
+      reader.onerror = (err) => reject(err);
+    });
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files) return;
+    setIsResizing(true);
+    const filesArray: File[] = Array.from(e.target.files);
+    const resizedImages: string[] = [];
+
+    for (const file of filesArray) {
+      try {
+        const resized = await resizeAndCompressImage(file, 800, 800, 0.7); // medium quality resize
+        resizedImages.push(resized);
+      } catch (err) {
+        console.error("Gagal mengubah ukuran foto:", err);
+      }
+    }
+
+    setTransPhotos((prev) => [...prev, ...resizedImages]);
+    setIsResizing(false);
+  };
+
+  // Add or Edit Transaction
+  const handleSaveTransaction = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!transAmount || !transDate || !transDesc) return;
+
+    const amountNum = parseFloat(transAmount);
+    if (isNaN(amountNum) || amountNum <= 0) return;
+
+    let updatedList: Transaction[] = [...transactions];
+
+    if (editingTransId) {
+      // Edit existing transaction
+      updatedList = updatedList.map((t) =>
+        t.id === editingTransId
+          ? {
+              ...t,
+              type: transType,
+              category: transCategory,
+              amount: amountNum,
+              date: transDate,
+              description: transDesc,
+              notes: transNotes,
+              photos: transPhotos,
+            }
+          : t
+      );
+    } else {
+      // Create new transaction
+      const newTrans: Transaction = {
+        id: "t_" + Date.now(),
+        type: transType,
+        category: transCategory,
+        amount: amountNum,
+        date: transDate,
+        description: transDesc,
+        notes: transNotes,
+        photos: transPhotos,
+        createdAt: new Date().toISOString(),
+      };
+      updatedList.push(newTrans);
+    }
+
+    onUpdateTransactions(updatedList);
+    resetTransForm();
+  };
+
+  const resetTransForm = () => {
+    setIsTransModalOpen(false);
+    setEditingTransId(null);
+    setTransType("pengeluaran");
+    setTransCategory("Catering");
+    setTransAmount("");
+    setTransDate(new Date().toISOString().substring(0, 10));
+    setTransDesc("");
+    setTransNotes("");
+    setTransPhotos([]);
+  };
+
+  const handleEditClick = (t: Transaction) => {
+    setEditingTransId(t.id);
+    setTransType(t.type);
+    setTransCategory(t.category);
+    setTransAmount(t.amount.toString());
+    setTransDate(t.date);
+    setTransDesc(t.description);
+    setTransNotes(t.notes || "");
+    setTransPhotos(t.photos || []);
+    setIsTransModalOpen(true);
+  };
+
+  const handleDeleteTransaction = (id: string) => {
+    if (confirm("Apakah Anda yakin ingin menghapus transaksi ini?")) {
+      const filtered = transactions.filter((t) => t.id !== id);
+      onUpdateTransactions(filtered);
+    }
+  };
 
   React.useEffect(() => {
     const targetStr = weddingDate ? `${weddingDate}T00:00:00` : "2027-07-05T00:00:00";
@@ -444,7 +617,35 @@ export default function BudgetDashboard({
         </div>
       </div>
 
-      {/* Upper stats summary */}
+      {/* Sub-tab Navigation */}
+      <div className="flex border border-rose-100 bg-rose-50/20 p-1 rounded-xl shadow-xs gap-1">
+        <button
+          onClick={() => setSubTab("anggaran")}
+          className={`flex-1 py-3 text-xs font-bold rounded-lg transition duration-200 flex items-center justify-center gap-2 ${
+            subTab === "anggaran"
+              ? "bg-rose-500 text-white shadow-sm"
+              : "text-rose-700 hover:text-rose-900 hover:bg-rose-50"
+          }`}
+        >
+          <PieIcon className="w-4 h-4" />
+          Rencana Anggaran & Grafik
+        </button>
+        <button
+          onClick={() => setSubTab("transaksi")}
+          className={`flex-1 py-3 text-xs font-bold rounded-lg transition duration-200 flex items-center justify-center gap-2 ${
+            subTab === "transaksi"
+              ? "bg-rose-500 text-white shadow-sm"
+              : "text-rose-700 hover:text-rose-900 hover:bg-rose-50"
+          }`}
+        >
+          <TrendingUp className="w-4 h-4" />
+          Transaksi Kas (Pemasukan & Pengeluaran)
+        </button>
+      </div>
+
+      {subTab === "anggaran" && (
+        <>
+          {/* Upper stats summary */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {/* Total Wedding Budget */}
         <div className="bg-white p-5 rounded-xl border border-rose-100 shadow-sm relative overflow-hidden">
@@ -777,6 +978,497 @@ export default function BudgetDashboard({
           </table>
         </div>
       </div>
+        </>
+      )}
+
+      {subTab === "transaksi" && (
+        <div className="space-y-6 animate-fadeIn">
+          {/* Summary Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Total Pemasukan */}
+            <div className="bg-white p-5 rounded-xl border border-emerald-100 shadow-sm relative overflow-hidden">
+              <div className="absolute right-2 top-2 w-10 h-10 bg-emerald-50 rounded-full flex items-center justify-center">
+                <ArrowUpRight className="w-5 h-5 text-emerald-500" />
+              </div>
+              <span className="text-xs font-mono uppercase tracking-wider text-gray-500">Total Pemasukan</span>
+              <h3 className="text-xl font-bold text-gray-800 mt-1 font-sans">
+                {formatRupiah(transactions.filter(t => t.type === "pemasukan").reduce((sum, t) => sum + t.amount, 0))}
+              </h3>
+              <p className="text-[10px] text-gray-400 mt-1">Sumbangan, hadiah, atau dana cadangan</p>
+            </div>
+
+            {/* Total Pengeluaran */}
+            <div className="bg-white p-5 rounded-xl border border-rose-100 shadow-sm relative overflow-hidden">
+              <div className="absolute right-2 top-2 w-10 h-10 bg-rose-50 rounded-full flex items-center justify-center">
+                <ArrowDownLeft className="w-5 h-5 text-rose-500" />
+              </div>
+              <span className="text-xs font-mono uppercase tracking-wider text-gray-500">Total Realisasi Pengeluaran</span>
+              <h3 className="text-xl font-bold text-gray-800 mt-1 font-sans">
+                {formatRupiah(transactions.filter(t => t.type === "pengeluaran").reduce((sum, t) => sum + t.amount, 0))}
+              </h3>
+              <p className="text-[10px] text-gray-400 mt-1 font-medium text-rose-500">
+                {formatRupiah(budgetItems.reduce((acc, item) => acc + (item.payments?.reduce((sum, p) => sum + p.amount, 0) || 0), 0))} terbayar di Budget Planner
+              </p>
+            </div>
+
+            {/* Saldo Kas */}
+            {(() => {
+              const income = transactions.filter(t => t.type === "pemasukan").reduce((sum, t) => sum + t.amount, 0);
+              const expense = transactions.filter(t => t.type === "pengeluaran").reduce((sum, t) => sum + t.amount, 0);
+              const balance = income - expense;
+              return (
+                <div className={`p-5 rounded-xl border shadow-sm relative overflow-hidden ${
+                  balance >= 0 ? "bg-white border-blue-100" : "bg-red-50 border-red-100"
+                }`}>
+                  <div className="absolute right-2 top-2 w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center">
+                    <DollarSign className="w-5 h-5 text-blue-500" />
+                  </div>
+                  <span className="text-xs font-mono uppercase tracking-wider text-gray-500">Sisa Saldo Kas (Netto)</span>
+                  <h3 className={`text-xl font-bold mt-1 font-sans ${balance >= 0 ? "text-blue-600" : "text-red-600"}`}>
+                    {formatRupiah(balance)}
+                  </h3>
+                  <p className="text-[10px] text-gray-400 mt-1">Dana siap pakai yang tersisa saat ini</p>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Action and Filter bar */}
+          <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Type Filter Buttons */}
+              <div className="flex bg-rose-50/50 border border-rose-100 p-1 rounded-lg gap-1">
+                {(["semua", "pemasukan", "pengeluaran"] as const).map((type) => (
+                  <button
+                    key={type}
+                    onClick={() => setTransFilterType(type)}
+                    className={`px-3 py-1 text-xs font-bold rounded-md capitalize transition duration-150 ${
+                      transFilterType === type
+                        ? "bg-rose-500 text-white shadow-xs"
+                        : "text-rose-700 hover:text-rose-900"
+                    }`}
+                  >
+                    {type}
+                  </button>
+                ))}
+              </div>
+
+              {/* Category Filter Dropdown */}
+              <select
+                value={transFilterCategory}
+                onChange={(e) => setTransFilterCategory(e.target.value)}
+                className="border border-gray-200 rounded-lg text-xs px-2.5 py-1.5 focus:border-rose-300 focus:outline-none bg-white font-medium"
+              >
+                <option value="semua">Semua Kategori</option>
+                {Array.from(new Set(transactions.map((t) => t.category))).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Search and Add Buttons */}
+            <div className="flex items-center gap-2 w-full md:w-auto">
+              <div className="relative flex-1 md:flex-none">
+                <input
+                  type="text"
+                  placeholder="Cari transaksi..."
+                  value={transSearch}
+                  onChange={(e) => setTransSearch(e.target.value)}
+                  className="w-full md:w-60 border border-gray-200 rounded-lg text-xs px-3 py-2 pl-8 focus:border-rose-300 focus:outline-none"
+                />
+                <DollarSign className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
+              </div>
+
+              {!isReadOnly && (
+                <button
+                  onClick={() => setIsTransModalOpen(true)}
+                  className="bg-rose-500 text-white font-semibold text-xs px-4 py-2 rounded-lg hover:bg-rose-600 transition flex items-center gap-1.5 shadow-sm shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Tambah Transaksi Kas
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Transaction Grid/List */}
+          {(() => {
+            const filtered = transactions.filter((t) => {
+              const matchType = transFilterType === "semua" || t.type === transFilterType;
+              const matchCat = transFilterCategory === "semua" || t.category === transFilterCategory;
+              const matchSearch =
+                !transSearch ||
+                t.description.toLowerCase().includes(transSearch.toLowerCase()) ||
+                (t.notes || "").toLowerCase().includes(transSearch.toLowerCase()) ||
+                t.category.toLowerCase().includes(transSearch.toLowerCase());
+              return matchType && matchCat && matchSearch;
+            });
+
+            if (filtered.length === 0) {
+              return (
+                <div className="bg-white rounded-2xl border border-gray-100 p-12 text-center shadow-sm">
+                  <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4 border">
+                    <TrendingUp className="w-8 h-8 text-gray-300" />
+                  </div>
+                  <h3 className="text-sm font-bold text-gray-700">Belum Ada Transaksi Kas</h3>
+                  <p className="text-xs text-gray-400 mt-1 max-w-sm mx-auto">
+                    Mulai catat transaksi pemasukan (hadiah/sponsor) dan pengeluaran harian budgeting Anda untuk memantau sisa saldo kas secara akurat.
+                  </p>
+                </div>
+              );
+            }
+
+            return (
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                        <th className="py-3.5 px-5">Tanggal</th>
+                        <th className="py-3.5 px-5">Tipe</th>
+                        <th className="py-3.5 px-5">Kategori & Deskripsi</th>
+                        <th className="py-3.5 px-5 text-right">Jumlah</th>
+                        <th className="py-3.5 px-5">Foto Lampiran</th>
+                        {!isReadOnly && <th className="py-3.5 px-5 text-center">Aksi</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50 text-xs">
+                      {filtered.map((t) => (
+                        <tr key={t.id} className="hover:bg-gray-50/40 transition">
+                          <td className="py-4 px-5 text-gray-500 whitespace-nowrap font-mono">{t.date}</td>
+                          <td className="py-4 px-5">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[9px] uppercase ${
+                              t.type === "pemasukan"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
+                                : "bg-rose-50 text-rose-700 border border-rose-100"
+                            }`}>
+                              {t.type === "pemasukan" ? (
+                                <>
+                                  <ArrowUpRight className="w-2.5 h-2.5" />
+                                  Pemasukan
+                                </>
+                              ) : (
+                                <>
+                                  <ArrowDownLeft className="w-2.5 h-2.5" />
+                                  Pengeluaran
+                                </>
+                              )}
+                            </span>
+                          </td>
+                          <td className="py-4 px-5">
+                            <div className="font-bold text-gray-800">{t.description}</div>
+                            <div className="text-[10px] text-gray-400 font-medium flex items-center gap-1 mt-0.5">
+                              <span className="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-md font-semibold text-[9px]">
+                                {t.category}
+                              </span>
+                              {t.notes && <span className="opacity-85">• {t.notes}</span>}
+                            </div>
+                          </td>
+                          <td className="py-4 px-5 text-right font-bold text-gray-900 whitespace-nowrap font-mono">
+                            <span className={t.type === "pemasukan" ? "text-emerald-600" : "text-gray-900"}>
+                              {t.type === "pemasukan" ? "+" : "-"} {formatRupiah(t.amount)}
+                            </span>
+                          </td>
+                          <td className="py-4 px-5">
+                            {t.photos && t.photos.length > 0 ? (
+                              <div className="flex gap-1.5 overflow-x-auto py-0.5 max-w-[140px]">
+                                {t.photos.map((p, idx) => (
+                                  <div 
+                                    key={idx}
+                                    onClick={() => setLightboxPhoto(p)}
+                                    className="w-8 h-8 rounded border border-gray-200 overflow-hidden shrink-0 cursor-zoom-in hover:scale-105 transition"
+                                  >
+                                    <img 
+                                      src={p} 
+                                      alt="Lampiran" 
+                                      className="w-full h-full object-cover" 
+                                      referrerPolicy="no-referrer"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-gray-300 font-mono text-[10px] italic">Tanpa Foto</span>
+                            )}
+                          </td>
+                          {!isReadOnly && (
+                            <td className="py-4 px-5 text-center">
+                              <div className="flex items-center justify-center gap-1.5">
+                                <button
+                                  onClick={() => handleEditClick(t)}
+                                  className="p-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg transition"
+                                  title="Edit Transaksi"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteTransaction(t.id)}
+                                  className="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg transition"
+                                  title="Hapus Transaksi"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Interactive Transaction Form Modal */}
+      {isTransModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden border border-gray-100 flex flex-col max-h-[90vh]">
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-rose-500 to-pink-500 text-white p-5 flex items-center justify-between">
+              <h3 className="text-sm font-bold tracking-tight">
+                {editingTransId ? "Edit Transaksi Kas ✏️" : "Tambah Transaksi Kas Baru 💰"}
+              </h3>
+              <button 
+                onClick={resetTransForm}
+                className="text-white hover:bg-white/10 p-1.5 rounded-full transition"
+              >
+                <XIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <form onSubmit={handleSaveTransaction} className="p-5 overflow-y-auto space-y-4 flex-1">
+              {/* Type Switcher */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Tipe Transaksi</label>
+                <div className="grid grid-cols-2 gap-2 bg-gray-50 p-1 rounded-xl border">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTransType("pemasukan");
+                      setTransCategory("Sponsor/Keluarga");
+                    }}
+                    className={`py-2 text-xs font-bold rounded-lg transition ${
+                      transType === "pemasukan"
+                        ? "bg-emerald-500 text-white shadow-xs"
+                        : "text-gray-500 hover:text-gray-800"
+                    }`}
+                  >
+                    📈 Pemasukan (Cash In)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTransType("pengeluaran");
+                      setTransCategory("Catering");
+                    }}
+                    className={`py-2 text-xs font-bold rounded-lg transition ${
+                      transType === "pengeluaran"
+                        ? "bg-rose-500 text-white shadow-xs"
+                        : "text-gray-500 hover:text-gray-800"
+                    }`}
+                  >
+                    📉 Pengeluaran (Cash Out)
+                  </button>
+                </div>
+              </div>
+
+              {/* Grid 2 Column */}
+              <div className="grid grid-cols-2 gap-3">
+                {/* Category Dropdown */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">Kategori</label>
+                  <select
+                    value={transCategory}
+                    onChange={(e) => setTransCategory(e.target.value)}
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:border-rose-400 focus:outline-none bg-white font-medium"
+                  >
+                    {transType === "pemasukan" ? (
+                      <>
+                        <option value="Sponsor">Sponsor</option>
+                        <option value="Keluarga">Keluarga</option>
+                        <option value="Amplop/Hadiah">Amplop/Hadiah</option>
+                        <option value="Tabungan Pribadi">Tabungan Pribadi</option>
+                        <option value="Lainnya">Lainnya</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="Catering">Catering</option>
+                        <option value="Dekorasi">Dekorasi</option>
+                        <option value="MUA">MUA</option>
+                        <option value="Busana">Busana</option>
+                        <option value="Entertainment">Entertainment</option>
+                        <option value="Souvenir">Souvenir</option>
+                        <option value="Dokumentasi">Dokumentasi</option>
+                        <option value="Lainnya">Lainnya</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+
+                {/* Trans Date */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">Tanggal</label>
+                  <input
+                    type="date"
+                    required
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:border-rose-400 focus:outline-none font-medium font-mono"
+                    value={transDate}
+                    onChange={(e) => setTransDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Amount */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">Jumlah Transaksi (Rp)</label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    required
+                    placeholder="Contoh: 15000000"
+                    className="w-full border border-gray-200 rounded-lg pl-8 pr-3 py-2 text-xs focus:border-rose-400 focus:outline-none font-bold font-mono text-gray-800"
+                    value={transAmount}
+                    onChange={(e) => setTransAmount(e.target.value)}
+                  />
+                  <span className="absolute left-3 top-2 text-xs font-bold text-gray-400 font-mono">Rp</span>
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">Deskripsi Transaksi</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Pembayaran DP Vendor Catering Pandan Sari"
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:border-rose-400 focus:outline-none"
+                  value={transDesc}
+                  onChange={(e) => setTransDesc(e.target.value)}
+                />
+              </div>
+
+              {/* Notes */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">Catatan Tambahan (Opsional)</label>
+                <textarea
+                  placeholder="Masukkan rincian transfer bank, kwitansi nomor, atau info tambahan..."
+                  rows={2}
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:border-rose-400 focus:outline-none resize-none"
+                  value={transNotes}
+                  onChange={(e) => setTransNotes(e.target.value)}
+                />
+              </div>
+
+              {/* Multi Image Upload UI */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">
+                  Lampiran Foto Bukti Transaksi
+                </label>
+                
+                {/* Drag-n-drop simulated container */}
+                <div className="relative border-2 border-dashed border-gray-200 rounded-xl p-4 text-center hover:border-rose-300 hover:bg-rose-50/10 transition cursor-pointer">
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    onChange={handlePhotoUpload}
+                    className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                  />
+                  
+                  {isResizing ? (
+                    <div className="flex flex-col items-center justify-center gap-1.5 py-1">
+                      <div className="w-5 h-5 border-2 border-rose-500 border-t-transparent rounded-full animate-spin" />
+                      <span className="text-[10px] font-bold text-rose-500">Meresize & Mengompres Gambar...</span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <Camera className="w-5 h-5 text-gray-400" />
+                      <div>
+                        <p className="text-[11px] text-gray-600 font-bold">Pilih atau Seret Foto ke Sini</p>
+                        <p className="text-[9px] text-gray-400 mt-0.5">Bisa upload lebih dari 1 foto. Gambar otomatis dikompres aman.</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Attached Photo Gallery */}
+                {transPhotos.length > 0 && (
+                  <div className="grid grid-cols-4 gap-2 mt-3">
+                    {transPhotos.map((p, idx) => (
+                      <div key={idx} className="relative w-full aspect-square rounded-lg border overflow-hidden shadow-xs group">
+                        <img 
+                          src={p} 
+                          alt="Thumbnail" 
+                          className="w-full h-full object-cover" 
+                          referrerPolicy="no-referrer"
+                        />
+                        {/* Remove button */}
+                        <button
+                          type="button"
+                          onClick={() => setTransPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                          className="absolute right-1 top-1 bg-black/70 text-white p-1 rounded-full hover:bg-red-600 transition"
+                          title="Hapus Foto"
+                        >
+                          <XIcon className="w-2.5 h-2.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-2 justify-end pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={resetTransForm}
+                  className="px-4 py-2 text-xs font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isResizing}
+                  className="px-4 py-2 text-xs font-bold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition shadow-sm flex items-center gap-1"
+                >
+                  {editingTransId ? "Simpan Perubahan 💾" : "Simpan Transaksi Kas ➕"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox Photo Preview Modal */}
+      {lightboxPhoto && (
+        <div 
+          onClick={() => setLightboxPhoto(null)}
+          className="fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4 animate-fadeIn cursor-zoom-out"
+        >
+          <div className="relative max-w-4xl max-h-[85vh] overflow-hidden rounded-lg shadow-2xl">
+            <img 
+              src={lightboxPhoto} 
+              alt="Pratinjau Foto Lampiran" 
+              className="max-w-full max-h-[85vh] object-contain" 
+              referrerPolicy="no-referrer"
+            />
+            {/* Close Button */}
+            <button
+              onClick={() => setLightboxPhoto(null)}
+              className="absolute top-3 right-3 bg-black/60 text-white p-2 rounded-full hover:bg-black/90 transition"
+              title="Tutup"
+            >
+              <XIcon className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Payment Entry Dialog */}
       {selectedItemForPayment && (

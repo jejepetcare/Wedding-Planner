@@ -56,6 +56,7 @@ export default function Collaboration({
   const [newRoleName, setNewRoleName] = useState("");
   const [newRolePin, setNewRolePin] = useState("");
   const [permDashboard, setPermDashboard] = useState<"none" | "view" | "edit">("view");
+  const [permLamaran, setPermLamaran] = useState<"none" | "view" | "edit">("edit");
   const [permVendors, setPermVendors] = useState<"none" | "view" | "edit">("view");
   const [permGuests, setPermGuests] = useState<"none" | "view" | "edit">("view");
   const [permKua, setPermKua] = useState<"none" | "view" | "edit">("none");
@@ -111,6 +112,7 @@ export default function Collaboration({
             pin: newRolePin,
             permissions: {
               dashboard: permDashboard,
+              lamaran: permLamaran,
               vendors: permVendors,
               guests: permGuests,
               kua: permKua,
@@ -131,6 +133,7 @@ export default function Collaboration({
         pin: newRolePin,
         permissions: {
           dashboard: permDashboard,
+          lamaran: permLamaran,
           vendors: permVendors,
           guests: permGuests,
           kua: permKua,
@@ -146,6 +149,7 @@ export default function Collaboration({
       setNewRoleName("");
       setNewRolePin("");
       setPermDashboard("view");
+      setPermLamaran("edit");
       setPermVendors("view");
       setPermGuests("view");
       setPermKua("none");
@@ -158,6 +162,7 @@ export default function Collaboration({
     setNewRoleName(role.name);
     setNewRolePin(role.pin);
     setPermDashboard(role.permissions.dashboard);
+    setPermLamaran(role.permissions.lamaran || "edit");
     setPermVendors(role.permissions.vendors);
     setPermGuests(role.permissions.guests);
     setPermKua(role.permissions.kua);

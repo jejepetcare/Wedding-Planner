@@ -38,6 +38,7 @@ import {
   setDoc, 
   getDoc, 
   updateDoc, 
+  deleteDoc,
   collection, 
   onSnapshot,
   getDocs,
@@ -1435,7 +1436,7 @@ export default function App() {
         const currentItems = budgetItems;
         const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
         for (const item of deleted) {
-          await setDoc(doc(db, "weddings", weddingId, "anggaran", item.id), {});
+          await deleteDoc(doc(db, "weddings", weddingId, "anggaran", item.id));
         }
 
         for (const item of items) {
@@ -1456,7 +1457,7 @@ export default function App() {
         const currentItems = transactions;
         const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
         for (const item of deleted) {
-          await setDoc(doc(db, "weddings", weddingId, "transaksi", item.id), {});
+          await deleteDoc(doc(db, "weddings", weddingId, "transaksi", item.id));
         }
 
         for (const item of items) {
@@ -1477,7 +1478,7 @@ export default function App() {
         const currentItems = guests;
         const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
         for (const item of deleted) {
-          await setDoc(doc(db, "weddings", weddingId, "tamu", item.id), {});
+          await deleteDoc(doc(db, "weddings", weddingId, "tamu", item.id));
         }
 
         for (const item of items) {
@@ -1521,7 +1522,7 @@ export default function App() {
 
         const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
         for (const item of deleted) {
-          await setDoc(doc(db, "weddings", weddingId, "vendors", item.id), {});
+          await deleteDoc(doc(db, "weddings", weddingId, "vendors", item.id));
         }
 
         for (const item of items) {
@@ -1542,7 +1543,7 @@ export default function App() {
         const currentItems = kuaDocs;
         const deleted = currentItems.filter(ci => !items.some(ni => ni.id === ci.id));
         for (const item of deleted) {
-          await setDoc(doc(db, "weddings", weddingId, "dokumenKUA", item.id), {});
+          await deleteDoc(doc(db, "weddings", weddingId, "dokumenKUA", item.id));
         }
 
         for (const item of items) {
@@ -1588,7 +1589,7 @@ export default function App() {
 
       if (user?.uid !== "offline-user" && navigator.onLine) {
         for (const n of notifications) {
-          await setDoc(doc(db, "weddings", weddingId, "notifikasi", n.id), {});
+          await deleteDoc(doc(db, "weddings", weddingId, "notifikasi", n.id));
         }
       }
     } catch (err) {
